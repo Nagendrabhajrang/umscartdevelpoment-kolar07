@@ -1,5 +1,5 @@
 """
-UMS Mart root URL configuration.
+USM Mart root URL configuration.
 
 Everything the clients consume lives under /api/v1/. The base URL prefix is
 applied once here so that a future /api/v2/ can be introduced side by side
@@ -18,9 +18,9 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
-admin.site.site_header = "UMS Mart Administration"
-admin.site.site_title = "UMS Mart Admin"
-admin.site.index_title = "UMS Mart - Store Operations"
+admin.site.site_header = "USM Mart Administration"
+admin.site.site_title = "USM Mart Admin"
+admin.site.index_title = "USM Mart - Store Operations"
 
 
 @never_cache
@@ -104,7 +104,7 @@ def api_index(request):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UMS Mart &middot; API</title>
+<title>USM Mart &middot; API</title>
 <style>
   * {{ box-sizing: border-box; }}
   body {{ margin: 0; font-family: ui-sans-serif, system-ui, -apple-system,
@@ -154,9 +154,9 @@ def api_index(request):
 <body>
 <div class="wrap">
   <div class="brand">
-    <div class="logo">UMS</div>
+    <div class="logo">USM</div>
     <div>
-      <h1>UMS Mart API</h1>
+      <h1>USM Mart API</h1>
     </div>
   </div>
   <p class="sub">Grocery store back end &middot; Django {settings.VERSION if hasattr(settings, "VERSION") else ""}</p>

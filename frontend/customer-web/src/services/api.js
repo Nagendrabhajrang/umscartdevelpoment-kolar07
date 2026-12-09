@@ -1,5 +1,5 @@
 /**
- * Central Axios instance for the UMS Mart API.
+ * Central Axios instance for the USM Mart API.
  *
  * Every service module imports this. Nothing else creates an Axios instance, so
  * base URL, CSRF handling, error normalisation and logging live in one place.
@@ -153,7 +153,7 @@ export function normaliseError(error) {
     status: 0,
     code: "network_error",
     message:
-      "Cannot reach the UMS Mart API. Is the backend running on port 8000?",
+      "Cannot reach the USM Mart API. Is the backend running on port 8000?",
     details: null,
   };
 }

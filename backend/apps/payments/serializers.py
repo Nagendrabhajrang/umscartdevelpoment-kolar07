@@ -41,6 +41,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         source="order.grand_total", max_digits=12, decimal_places=2, read_only=True
     )
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
+    customer_email = serializers.CharField(source="customer.email", read_only=True)
     customer_mobile = serializers.CharField(source="customer.mobile_number", read_only=True)
     payment_method_display = serializers.CharField(
         source="get_payment_method_display", read_only=True
@@ -68,7 +69,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         model = Payment
         fields = (
             "id", "uid", "payment_number", "order", "order_number", "order_total",
-            "customer", "customer_name", "customer_mobile",
+            "customer", "customer_name", "customer_email", "customer_mobile",
             "payment_method", "payment_method_display",
             "payment_status", "payment_status_display",
             "method", "method_display", "status", "status_display",

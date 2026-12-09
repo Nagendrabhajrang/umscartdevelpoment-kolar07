@@ -52,19 +52,23 @@ export default function OrderLookupPage() {
   const search = async (event) => {
     event?.preventDefault();
     const number = orderNumber.trim().toUpperCase();
-    const digits = mobile.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
-    if (!number || !/^[6-9]\d{9}$/.test(digits)) {
-      setError("Enter your order number and the mobile number you ordered with.");
+    const rawContact = mobile.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawContact);
+    const digits = rawContact.replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+    const isMobile = /^[6-9]\d{9}$/.test(digits);
+    if (!number || (!isEmail && !isMobile)) {
+      setError("Enter your order number and your email address or 10-digit mobile number.");
       return;
     }
+    const contactValue = isEmail ? rawContact.toLowerCase() : digits;
     setBusy(true);
     setError(null);
     try {
-      const order = await orderService.lookup(number, digits);
+      const order = await orderService.lookup(number, contactValue);
       try {
         localStorage.setItem(
           RECENT_KEY,
-          JSON.stringify({ orderNumber: number, mobile: digits }),
+          JSON.stringify({ orderNumber: number, mobile: contactValue }),
         );
       } catch {
         /* storage unavailable - nothing to remember */
@@ -73,7 +77,7 @@ export default function OrderLookupPage() {
     } catch (e) {
       setError(
         e?.status === 404
-          ? "No order matches that number and mobile number. Check both and try again."
+          ? "No order matches those details. Check your order number and email/mobile."
           : e?.message || "Could not look that order up.",
       );
     } finally {
@@ -111,7 +115,7 @@ export default function OrderLookupPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           No account needed. Enter the order number from your confirmation and the
-          mobile number you gave us.
+          email address or mobile number you gave us.
         </p>
 
         {recent ? (
@@ -138,19 +142,18 @@ export default function OrderLookupPage() {
               name="order_number"
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
-              placeholder="UMS-20261111-ABC123"
+              placeholder="USM261"
               autoComplete="off"
             />
             <Input
-              label="Mobile number"
+              label="Email or Mobile number"
               required
               name="mobile_number"
-              inputMode="tel"
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
-              placeholder="10-digit mobile"
-              autoComplete="tel"
-              hint="The number you entered at checkout."
+              placeholder="you@example.com or 10-digit mobile"
+              autoComplete="email"
+              hint="Your account email or the delivery mobile number."
             />
           </div>
 

@@ -60,6 +60,7 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
 
 class OrderListSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
+    customer_email = serializers.CharField(source="customer.email", read_only=True)
     customer_mobile = serializers.CharField(source="customer.mobile_number", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     payment_method_display = serializers.CharField(
@@ -75,7 +76,8 @@ class OrderListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
         fields = (
-            "id", "uid", "order_number", "customer", "customer_name", "customer_mobile",
+            "id", "uid", "order_number", "customer", "customer_name",
+            "customer_email", "customer_mobile",
             "status", "status_display", "payment_method", "payment_method_display",
             "payment_status", "grand_total", "currency", "item_count",
             "total_quantity", "delivery_city", "next_statuses", "is_paid", "payment_id",
@@ -92,6 +94,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
+    customer_email = serializers.CharField(source="customer.email", read_only=True)
     customer_mobile = serializers.CharField(source="customer.mobile_number", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     payment_method_display = serializers.CharField(
@@ -115,7 +118,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
         model = Order
         fields = (
             "id", "uid", "order_number", "customer", "customer_name",
-            "customer_mobile", "address", "status", "status_display",
+            "customer_email", "customer_mobile", "address", "status", "status_display",
             "payment_method", "payment_method_display", "payment_status",
             "payment_status_display", "subtotal", "mrp_total", "product_savings",
             "discount_amount", "coupon_code", "promotion_name", "delivery_charge",
@@ -200,6 +203,9 @@ class CheckoutPreviewSerializer(serializers.Serializer):
     address = serializers.IntegerField(min_value=1, required=False)
     payment_method = serializers.ChoiceField(
         choices=PaymentMethod.choices, required=False, default=PaymentMethod.COD
+    )
+    coupon_code = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, allow_null=True
     )
 
 

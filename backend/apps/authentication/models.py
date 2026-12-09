@@ -16,6 +16,8 @@ class OTPPurpose(models.TextChoices):
     ADMIN_MFA = "ADMIN_MFA", "Admin MFA"
     FORGOT_PASSWORD = "FORGOT_PASSWORD", "Forgot password"
     CHANGE_PASSWORD = "CHANGE_PASSWORD", "Change password"
+    CHANGE_EMAIL_OLD = "CHANGE_EMAIL_OLD", "Verify current email"
+    CHANGE_EMAIL_NEW = "CHANGE_EMAIL_NEW", "Verify new email"
 
 
 class DeliveryChannel(models.TextChoices):

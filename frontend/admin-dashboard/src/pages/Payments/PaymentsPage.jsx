@@ -273,7 +273,7 @@ export default function PaymentsPage() {
   const openCollect = (payment) => {
     setCollectError(null);
     setTxnId(payment.transaction_id || "");
-    setMobileNumber(payment.mobile_number || "");
+    setMobileNumber(payment.mobile_number || payment.customer_mobile || "");
     setCollectTarget(payment);
   };
 
@@ -286,26 +286,23 @@ export default function PaymentsPage() {
   };
 
   /**
-   * Record the cash. The two references are optional on the server, but the
-   * mobile number is what ties the cash to a person, so it is validated here
-   * the same way the API validates it.
+   * Record the cash. Both references are optional on the server; if a mobile
+   * number is entered, validate that it is a 10-digit number.
    */
   const submitCollect = async () => {
     const phone = mobileNumber.trim();
-    if (!phone) {
-      setCollectError("Enter the payer's mobile number.");
-      return;
-    }
-    // Normalise: strip spaces, dashes and brackets, then an optional +91 or leading 0.
-    const digits = phone
-      .replace(/[ \s\-()]/g, "")
-      .replace(/^\+91/, "")
-      .replace(/^0/, "");
-    // Indian mobiles start 6-9; accept any 10 digits so a landline-style
-    // entry is not rejected outright, but catch obvious typos.
-    if (!(digits.length === 10 && /^\d{10}$/.test(digits))) {
-      setCollectError("Enter a 10-digit mobile number, optionally prefixed with +91.");
-      return;
+    if (phone) {
+      // Normalise: strip spaces, dashes and brackets, then an optional +91 or leading 0.
+      const digits = phone
+        .replace(/[ \s\-()]/g, "")
+        .replace(/^\+91/, "")
+        .replace(/^0/, "");
+      // Indian mobiles start 6-9; accept any 10 digits so a landline-style
+      // entry is not rejected outright, but catch obvious typos.
+      if (!(digits.length === 10 && /^\d{10}$/.test(digits))) {
+        setCollectError("Enter a 10-digit mobile number, optionally prefixed with +91.");
+        return;
+      }
     }
 
     const editing = isSettled(collectTarget);
@@ -390,7 +387,12 @@ export default function PaymentsPage() {
     {
       key: "customer_name",
       header: "Customer",
-      render: (r) => <span className="text-xs font-medium text-slate-800">{r.customer_name}</span>,
+      render: (r) => (
+        <div className="space-y-0.5">
+          <p className="text-xs font-medium text-slate-800">{r.customer_name || "Customer"}</p>
+          <p className="text-[11px] text-slate-500">{r.customer_email || r.customer_mobile || "—"}</p>
+        </div>
+      ),
     },
     {
       key: "amount",
@@ -530,7 +532,12 @@ export default function PaymentsPage() {
                 <div className="flex items-start justify-between gap-2 border-b border-slate-100 bg-amber-50 px-3 py-2">
                   <div>
                     <p className="text-sm font-bold text-slate-900">{payment.order_number}</p>
-                    <p className="text-[11px] text-slate-600">{payment.customer_name} · {payment.customer_mobile}</p>
+                    <p className="text-[11px] text-slate-600">
+                      {payment.customer_name || "Customer"}
+                      {payment.customer_email || payment.customer_mobile
+                        ? ` · ${payment.customer_email || payment.customer_mobile}`
+                        : ""}
+                    </p>
                   </div>
                   <p className="text-base font-extrabold text-slate-900">{formatMoney(payment.amount)}</p>
                 </div>
@@ -578,7 +585,12 @@ export default function PaymentsPage() {
                   <div className={`flex items-start justify-between gap-2 border-b px-3 py-2 ${submitted ? "border-sky-100 bg-sky-50" : "border-amber-100 bg-amber-50"}`}>
                     <div>
                       <p className="text-sm font-bold text-slate-900">{payment.order_number}</p>
-                      <p className="text-[11px] text-slate-600">{payment.customer_name} · {payment.customer_mobile}</p>
+                      <p className="text-[11px] text-slate-600">
+                        {payment.customer_name || "Customer"}
+                        {payment.customer_email || payment.customer_mobile
+                          ? ` · ${payment.customer_email || payment.customer_mobile}`
+                          : ""}
+                      </p>
                     </div>
                     <div className="text-right">
                       <p className="text-base font-extrabold text-slate-900">{formatMoney(payment.amount)}</p>
@@ -628,7 +640,7 @@ export default function PaymentsPage() {
           <TableToolbar
             search={list.searchInput}
             onSearchChange={list.setSearch}
-            searchPlaceholder="Payment or order number…"
+            searchPlaceholder="Payment, order, or customer email…"
             onRefresh={() => { list.reload(); loadStats(); }}
             refreshing={list.loading}
             filters={
@@ -676,7 +688,12 @@ export default function PaymentsPage() {
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
               {[
                 ["Order", review.order_number],
-                ["Customer", `${review.customer_name} · ${review.customer_mobile}`],
+                [
+                  "Customer",
+                  [review.customer_name || "Customer", review.customer_email || review.customer_mobile]
+                    .filter(Boolean)
+                    .join(" · "),
+                ],
                 ["Amount", formatMoney(review.amount)],
                 ["Method", review.method_display || titleCase(review.method)],
                 ["UPI reference", review.transaction_id || "—"],
@@ -735,8 +752,10 @@ export default function PaymentsPage() {
               {refundOpen?.payment_number} · {formatMoney(refundOpen?.amount)}
             </p>
             <p className="mt-0.5">
-              Paid by {refundOpen?.customer_name}
-              {refundOpen?.mobile_number ? ` · ${refundOpen.mobile_number}` : ""}
+              Paid by {refundOpen?.customer_name || "Customer"}
+              {refundOpen?.customer_email || refundOpen?.mobile_number
+                ? ` · ${refundOpen?.customer_email || refundOpen?.mobile_number}`
+                : ""}
             </p>
           </div>
 
@@ -786,7 +805,8 @@ export default function PaymentsPage() {
             <div className="rounded-lg bg-slate-50 px-3 py-2">
               <p className="text-sm font-bold text-slate-900">{formatMoney(viewRow.amount)}</p>
               <p className="mt-0.5 text-xs text-slate-600">
-                {viewRow.customer_name}
+                {viewRow.customer_name || "Customer"}
+                {viewRow.customer_email ? ` · ${viewRow.customer_email}` : ""}
                 {viewRow.customer_mobile ? ` · ${viewRow.customer_mobile}` : ""}
               </p>
               <div className="mt-1.5"><PaymentStatusBadge status={viewRow.status} /></div>
@@ -795,7 +815,8 @@ export default function PaymentsPage() {
             <dl className="divide-y divide-slate-100">
               {[
                 ["Transaction ID", viewRow.transaction_id],
-                ["Mobile number", viewRow.mobile_number],
+                ["Customer email", viewRow.customer_email],
+                ["Mobile number", viewRow.mobile_number || viewRow.customer_mobile],
                 ["Feedback", viewRow.feedback],
                 ["Received", viewRow.paid_at ? new Date(viewRow.paid_at).toLocaleString("en-IN") : ""],
                 ["Method", viewRow.method_display || viewRow.method],
@@ -862,8 +883,10 @@ export default function PaymentsPage() {
               {collectTarget?.order_number} · {formatMoney(collectTarget?.amount ?? 0)}
             </p>
             <p className="mt-0.5">
-              {collectTarget?.customer_name}
-              {collectTarget?.customer_mobile ? ` · ${collectTarget.customer_mobile}` : ""}
+              {collectTarget?.customer_name || "Customer"}
+              {collectTarget?.customer_email || collectTarget?.customer_mobile
+                ? ` · ${collectTarget?.customer_email || collectTarget?.customer_mobile}`
+                : ""}
             </p>
           </div>
 
@@ -877,15 +900,14 @@ export default function PaymentsPage() {
 
           <Input
             label="Mobile number"
-            required
             inputMode="tel"
-            placeholder="9876500001"
+            placeholder="9876500001 (optional)"
             value={mobileNumber}
             onChange={(e) => {
               setMobileNumber(e.target.value);
               setCollectError(null);
             }}
-            hint="The number the cash was collected from. Saved on the payment."
+            hint="Optional contact number the cash was collected from."
           />
 
 

@@ -27,7 +27,7 @@ export default class ErrorBoundary extends Component {
     // with the component stack, which is what support needs to fix the bug.
     this.setState({ info });
     // eslint-disable-next-line no-console
-    console.error("UMS Mart crashed while rendering:", error, info?.componentStack);
+    console.error("USM Mart crashed while rendering:", error, info?.componentStack);
   }
 
   handleReload = () => {

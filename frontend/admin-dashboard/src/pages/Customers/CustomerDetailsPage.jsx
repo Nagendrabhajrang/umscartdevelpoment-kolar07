@@ -148,7 +148,7 @@ export default function CustomerDetailsPage() {
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
         <div className="flex-1">
-          <h1 className="page-title">{customer.full_name}</h1>
+          <h1 className="page-title">{customer.full_name || customer.email || "Customer"}</h1>
           <p className="text-xs text-slate-500">Joined {formatDate(customer.created_at)} · ID #{customer.id}</p>
         </div>
         <Badge tone={customer.status === "active" ? "green" : customer.status === "blocked" ? "red" : "slate"}>
@@ -343,7 +343,7 @@ export default function CustomerDetailsPage() {
                     <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wide text-slate-500">
                       <th className="py-1.5">Payment</th>
                       <th className="py-1.5">Transaction</th>
-                      <th className="py-1.5">Mobile</th>
+                      <th className="py-1.5">Email / Mobile</th>
                       <th className="py-1.5 text-right">Amount</th>
                       <th className="py-1.5">Status</th>
                     </tr>
@@ -359,7 +359,7 @@ export default function CustomerDetailsPage() {
                           {pay.transaction_id || <span className="text-slate-300">blank</span>}
                         </td>
                         <td className="py-1.5 text-[11px] text-slate-700">
-                          {pay.mobile_number || <span className="text-slate-300">blank</span>}
+                          {pay.customer_email || pay.mobile_number || <span className="text-slate-300">blank</span>}
                         </td>
                         <td className="py-1.5 text-right font-bold tabular-nums text-slate-900">{formatMoney(pay.amount)}</td>
                         <td className="py-1.5"><PaymentStatusBadge status={pay.payment_status} /></td>
@@ -407,15 +407,16 @@ export default function CustomerDetailsPage() {
           <section className="card p-4">
             <h2 className="mb-2 text-sm font-bold text-slate-900">Contact</h2>
             <ul className="space-y-1.5 text-xs">
+              <li className="flex items-center gap-2 break-all text-slate-700">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />{" "}
+                {customer.email || <span className="text-slate-400">No email</span>}
+                {customer.is_email_verified && <Badge tone="green">Verified</Badge>}
+              </li>
               <li className="flex items-center gap-2 text-slate-700">
-                <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> {customer.mobile_number}
+                <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />{" "}
+                {customer.mobile_number || <span className="text-slate-400">No mobile added</span>}
                 {customer.is_mobile_verified && <Badge tone="green">Verified</Badge>}
               </li>
-              {customer.email && (
-                <li className="flex items-center gap-2 break-all text-slate-700">
-                  <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" /> {customer.email}
-                </li>
-              )}
               <li className="text-[11px] text-slate-500">Last login: {customer.last_login_at ? formatDateTime(customer.last_login_at) : "—"}</li>
             </ul>
             {customer.notes && (

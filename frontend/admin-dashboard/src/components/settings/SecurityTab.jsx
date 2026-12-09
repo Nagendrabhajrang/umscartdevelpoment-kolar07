@@ -3,6 +3,12 @@ import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminAuthService } from "../../services/adminAuthService";
+import {
+  fetchOtpWidgetConfig,
+  getMsg91OtpLength,
+  msg91SendOtp,
+  msg91VerifyOtp,
+} from "../../services/msg91Widget";
 
 /**
  * Admin security panel: change password, and sign out of every device.
@@ -27,6 +33,9 @@ export default function SecurityTab() {
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [devCode, setDevCode] = useState(null);
+  const [otpProvider, setOtpProvider] = useState("msg91");
+  const [otpLength, setOtpLength] = useState(4);
+  const [msg91ReqId, setMsg91ReqId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -37,6 +46,23 @@ export default function SecurityTab() {
     setDone(null);
   }, [currentPassword, newPassword, confirmPassword, code]);
 
+  useEffect(() => {
+    let active = true;
+    fetchOtpWidgetConfig().then((cfg) => {
+      if (!active) return;
+      if (cfg?.enabled) {
+        setOtpProvider("msg91");
+        setOtpLength(cfg.otpLength || 4);
+      } else {
+        setOtpProvider("local");
+        setOtpLength(cfg?.otpLength || 6);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const clearForm = () => {
     setCurrentPassword("");
     setNewPassword("");
@@ -44,6 +70,7 @@ export default function SecurityTab() {
     setCode("");
     setCodeSent(false);
     setDevCode(null);
+    setMsg91ReqId(null);
   };
 
   const sendCode = async () => {
@@ -52,8 +79,19 @@ export default function SecurityTab() {
     setDone(null);
     try {
       const data = await adminAuthService.requestChangeOtp();
+      if (data?.provider === "msg91" && data?.msg91_identifier) {
+        const widgetRes = await msg91SendOtp(data.msg91_identifier);
+        setOtpProvider("msg91");
+        setOtpLength(widgetRes?.otpLength || getMsg91OtpLength() || 4);
+        setMsg91ReqId(widgetRes?.reqId || null);
+        setDevCode(null);
+      } else {
+        setOtpProvider("local");
+        setOtpLength(6);
+        setMsg91ReqId(null);
+        setDevCode(data?.dev_otp || null);
+      }
       setCodeSent(true);
-      setDevCode(data?.dev_otp || null);
     } catch (e) {
       setError(e?.message || "Could not send the confirmation code.");
     } finally {
@@ -81,11 +119,17 @@ export default function SecurityTab() {
 
     setBusy(true);
     try {
+      let accessToken = null;
+      if (otpProvider === "msg91") {
+        const res = await msg91VerifyOtp(code, msg91ReqId);
+        accessToken = res.accessToken;
+      }
       await adminAuthService.changePassword(
         currentPassword,
         code,
         newPassword,
         confirmPassword,
+        accessToken,
       );
       clearForm();
       setDone("Password changed. Other devices have been signed out.");
@@ -159,10 +203,16 @@ export default function SecurityTab() {
                   id="confirm-code"
                   inputMode="numeric"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  maxLength={6}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, otpProvider === "msg91" ? otpLength : 6),
+                    )
+                  }
+                  maxLength={otpProvider === "msg91" ? otpLength : 6}
                   className={`${fieldClass} font-mono tracking-[0.3em]`}
-                  placeholder="••••••"
+                  placeholder={"•".repeat(otpProvider === "msg91" ? otpLength : 6)}
                 />
                 <button
                   type="button"

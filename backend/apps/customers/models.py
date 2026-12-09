@@ -16,24 +16,28 @@ class CustomerStatus(models.TextChoices):
 class Customer(BaseModel, SoftDeleteModel):
     """A shopper on UMS Mart.
 
-    In this phase a customer is created directly by the API (no OTP workflow
-    yet). ``mobile_number`` is the natural business key and is unique.
+    ``email`` is the primary login identity (verified via Email OTP).
+    ``mobile_number`` is kept for contact, delivery, and order updates.
     """
 
     full_name = models.CharField(max_length=150, db_index=True)
+    email = models.EmailField(
+        max_length=254,
+        unique=True,
+        db_index=True,
+        null=True,
+        blank=True,
+        validators=[EmailValidator()],
+        help_text="Primary customer login & contact email. Unique across the platform.",
+    )
     mobile_number = models.CharField(
         max_length=20,
         unique=True,
         db_index=True,
-        validators=[validate_mobile_number],
-        help_text="Primary business identifier. Unique across the platform.",
-    )
-    email = models.EmailField(
-        max_length=254,
-        unique=True,
         null=True,
         blank=True,
-        validators=[EmailValidator()],
+        validators=[validate_mobile_number],
+        help_text="Customer contact mobile number (unique when set).",
     )
     status = models.CharField(
         max_length=20,
@@ -41,9 +45,17 @@ class Customer(BaseModel, SoftDeleteModel):
         default=CustomerStatus.ACTIVE,
         db_index=True,
     )
+    is_email_verified = models.BooleanField(
+        default=False,
+        help_text="Set when verified via Email OTP authentication.",
+    )
     is_mobile_verified = models.BooleanField(
         default=False,
-        help_text="Will be set by the future OTP authentication flow.",
+        help_text="Kept for contact mobile verification state.",
+    )
+    first_login_free_delivery = models.BooleanField(
+        default=False,
+        help_text="Granted when a customer logs in for the first time; valid for one non-cancelled order.",
     )
     notes = models.TextField(blank=True, default="")
     last_login_at = models.DateTimeField(null=True, blank=True)
@@ -55,7 +67,10 @@ class Customer(BaseModel, SoftDeleteModel):
         ordering = ("-created_at",)
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(mobile_number__regex=r"^\+?[1-9]\d{7,14}$"),
+                condition=(
+                    models.Q(mobile_number__isnull=True)
+                    | models.Q(mobile_number__regex=r"^\+?[1-9]\d{7,14}$")
+                ),
                 name="customer_mobile_format",
             ),
         ]
@@ -65,14 +80,18 @@ class Customer(BaseModel, SoftDeleteModel):
         ]
 
     def __str__(self) -> str:
-        return f"{self.full_name} ({self.mobile_number})"
+        ident = self.mobile_number or self.email or str(self.pk)
+        if self.email and self.mobile_number:
+            ident = f"{self.email} · {self.mobile_number}"
+        return f"{self.full_name} ({ident})"
 
     def save(self, *args, **kwargs):
-        # Normalise the mobile number so "+91 98765-43210" and "+919876543210"
-        # cannot create two different customers for the same person.
-        if self.mobile_number:
-            self.mobile_number = normalise_mobile(self.mobile_number)
-        if self.email:
+        # Normalise mobile and email so blank strings become NULL and formatting
+        # variations cannot create duplicate customers.
+        if self.mobile_number is not None:
+            cleaned_mobile = str(self.mobile_number).strip()
+            self.mobile_number = normalise_mobile(cleaned_mobile) if cleaned_mobile else None
+        if self.email is not None:
             self.email = self.email.strip().lower() or None
         super().save(*args, **kwargs)
 

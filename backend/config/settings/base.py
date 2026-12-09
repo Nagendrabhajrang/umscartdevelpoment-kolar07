@@ -13,6 +13,7 @@ provide real environment variables through systemd / the process manager.
 
 from pathlib import Path
 import os
+import sys
 
 from dotenv import load_dotenv
 
@@ -287,9 +288,9 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "UMS Mart API",
+    "TITLE": "USM Mart API",
     "DESCRIPTION": (
-        "REST API for UMS Mart - Online Grocery & E-Commerce Platform.\n\n"
+        "REST API for USM Mart - Online Grocery & E-Commerce Platform.\n\n"
         "**Authentication is not implemented in this phase.** All endpoints are "
         "currently unauthenticated and must NOT be exposed publicly until the "
         "authentication phase (customer OTP + admin credentials + RBAC) ships. "
@@ -519,6 +520,29 @@ AUTHENTICATION_BACKENDS = ["apps.authentication.backends.OTPBackend"]
 TWOFACTOR_API_KEY = env_str("TWOFACTOR_API_KEY", "")
 TWOFACTOR_BASE_URL = env_str("TWOFACTOR_BASE_URL", "https://2factor.in/API/V1")
 TWOFACTOR_SENDER_ID = env_str("TWOFACTOR_SENDER_ID", "")
+
+# MSG91 OTP Widget (client SDK + server-side verifyAccessToken).
+# Widget ID + Token Auth are public widget identifiers loaded in the browser;
+# MSG91_AUTH_KEY is the server-only secret never sent to clients.
+# Disabled automatically during `manage.py test` unless overridden via @override_settings.
+_RUNNING_TESTS = "test" in sys.argv
+MSG91_OTP_ENABLED = False if _RUNNING_TESTS else env_bool("MSG91_OTP_ENABLED", True)
+MSG91_WIDGET_ID = env_str("MSG91_WIDGET_ID", "366c63683665373437363832")
+MSG91_TOKEN_AUTH = env_str("MSG91_TOKEN_AUTH", "594203Tx4pzR34yG6b1645a3P1")
+MSG91_AUTH_KEY = env_str("MSG91_AUTH_KEY", "")
+MSG91_OTP_LENGTH = env_int("MSG91_OTP_LENGTH", 4)
+MSG91_VERIFY_TOKEN_URL = env_str(
+    "MSG91_VERIFY_TOKEN_URL",
+    "https://control.msg91.com/api/v5/widget/verifyAccessToken",
+)
+MSG91_SCRIPT_URLS = env_list(
+    "MSG91_SCRIPT_URLS",
+    [
+        "https://verify.msg91.com/otp-provider.js",
+        "https://verify.phone91.com/otp-provider.js",
+    ],
+)
+MSG91_ADMIN_MFA_CHANNEL = env_str("MSG91_ADMIN_MFA_CHANNEL", "auto")
 
 RESEND_API_KEY = env_str("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = env_str("RESEND_FROM_EMAIL", "onboarding@resend.dev")

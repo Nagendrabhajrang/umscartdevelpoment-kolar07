@@ -10,6 +10,7 @@ urlpatterns = [
     # session is gone and the client may redirect to login.
     # Bootstraps the CSRF cookie the SPA needs before any unsafe request.
     path("csrf/", views.CSRFView.as_view(), name="csrf"),
+    path("otp-widget/config/", views.OTPWidgetConfigView.as_view(), name="otp-widget-config"),
     path("session/", views.SessionView.as_view(), name="session"),
     # Always-200 variant for bootstrapping on public pages.
     path("session/status/", views.SessionStatusView.as_view(), name="session-status"),

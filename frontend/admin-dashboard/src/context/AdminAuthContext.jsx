@@ -129,10 +129,10 @@ export function AdminAuthProvider({ children }) {
     [],
   );
 
-  /** Step 2: the emailed code. Only now does a session exist. */
-  const completeLogin = useCallback(async (code) => {
+  /** Step 2: the emailed code or MSG91 widget token. Only now does a session exist. */
+  const completeLogin = useCallback(async (code, msg91AccessToken = null) => {
     // The response set the HttpOnly session cookie. Store only the summary.
-    const data = await adminAuthService.verifyMfa(code);
+    const data = await adminAuthService.verifyMfa(code, msg91AccessToken);
     storeAdminSession({ user: data.user });
     setAdmin(data.user);
     setSessionLost(false);

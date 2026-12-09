@@ -113,9 +113,10 @@ export const promotionSchema = z
 /* ---------------- Customer ---------------- */
 export const customerSchema = z.object({
   full_name: z.string().trim().min(2, "Name is required").max(120),
-  mobile_number: mobileSchema,
-  email: z.string().trim().email("Enter a valid email").optional().or(z.literal("")),
+  email: z.string().trim().email("Enter a valid email"),
+  mobile_number: mobileSchema.optional().or(z.literal("")),
   status: z.enum(["active", "blocked", "inactive"]).optional(),
+  is_email_verified: z.boolean().optional(),
   is_mobile_verified: z.boolean().optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal("")),
 });

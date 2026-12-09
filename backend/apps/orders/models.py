@@ -17,11 +17,12 @@ Design notes
 from decimal import Decimal
 
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import IntegrityError, models, transaction
+from django.utils import timezone
 
 from apps.addresses.models import AddressLabel
 from common.models import BaseModel
-from common.utils import round_money, unique_reference
+from common.utils import round_money
 
 ZERO = Decimal("0.00")
 
@@ -219,18 +220,56 @@ class Order(BaseModel):
         return f"{self.order_number} ({self.get_status_display()})"
 
     def save(self, *args, **kwargs):
+        if self._state.adding and not self.order_number:
+            for attempt in range(5):
+                self.order_number = self._build_order_number()
+                try:
+                    with transaction.atomic():
+                        return super().save(*args, **kwargs)
+                except IntegrityError:
+                    self.order_number = ""
+                    if attempt == 4:
+                        raise
         if not self.order_number:
             self.order_number = self._build_order_number()
-        super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
 
     def _build_order_number(self) -> str:
         from apps.store_settings.models import StoreSettings
 
         try:
-            prefix = StoreSettings.load().order_prefix or "UMS"
+            raw_prefix = StoreSettings.load().order_prefix or "USM"
         except Exception:  # pragma: no cover - settings table may not exist yet
-            prefix = "UMS"
-        return unique_reference(Order, "order_number", prefix.upper(), length=6)
+            raw_prefix = "USM"
+
+        prefix = raw_prefix.strip().rstrip("-").upper() or "USM"
+        if prefix == "UMS":
+            prefix = "USM"
+
+        ts = self.created_at or timezone.now()
+        if timezone.is_aware(ts):
+            ts = timezone.localtime(ts)
+        year_short = ts.strftime("%y")
+        stem = f"{prefix}{year_short}"
+
+        max_seq = 0
+        stem_len = len(stem)
+        existing_numbers = Order.objects.filter(
+            order_number__startswith=stem
+        ).values_list("order_number", flat=True)
+        for existing in existing_numbers:
+            suffix = existing[stem_len:]
+            if suffix.isdigit():
+                seq = int(suffix)
+                if seq > max_seq:
+                    max_seq = seq
+
+        next_seq = max_seq + 1
+        candidate = f"{stem}{next_seq}"
+        while Order.objects.filter(order_number=candidate).exists():
+            next_seq += 1
+            candidate = f"{stem}{next_seq}"
+        return candidate
 
     # --- derived properties ------------------------------------------------
     @property

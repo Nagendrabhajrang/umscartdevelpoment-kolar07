@@ -323,17 +323,21 @@ class WishlistAPITests(APITestCase):
 
         # The code is only echoed when dev mode is on, and dev mode also needs
         # DEBUG; the test runner forces DEBUG off, so state both here.
+        login_email = self.customer.email or f"cust{self.customer.pk}@example.com"
+        if not self.customer.email:
+            self.customer.email = login_email
+            self.customer.save(update_fields=["email"])
         with override_settings(AUTH_DEV_MODE=True, DEBUG=True):
             sent = self.client.post(
                 "/api/customer/send-otp/",
-                {"mobile_number": self.customer.mobile_number},
+                {"email": login_email},
                 format="json",
             )
             self.assertEqual(sent.status_code, 200, sent.data)
             verified = self.client.post(
                 "/api/customer/verify-otp/",
                 {
-                    "mobile_number": self.customer.mobile_number,
+                    "email": login_email,
                     "code": sent.data["dev_otp"],
                 },
                 format="json",

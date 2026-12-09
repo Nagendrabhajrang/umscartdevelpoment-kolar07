@@ -16,10 +16,12 @@ class CustomerListSerializer(serializers.ModelSerializer):
             "id",
             "uid",
             "full_name",
-            "mobile_number",
             "email",
+            "mobile_number",
             "status",
+            "is_email_verified",
             "is_mobile_verified",
+            "first_login_free_delivery",
             "order_count",
             "address_count",
             "created_at",
@@ -41,10 +43,12 @@ class CustomerDetailSerializer(serializers.ModelSerializer):
             "id",
             "uid",
             "full_name",
-            "mobile_number",
             "email",
+            "mobile_number",
             "status",
+            "is_email_verified",
             "is_mobile_verified",
+            "first_login_free_delivery",
             "notes",
             "address_count",
             "order_count",
@@ -56,6 +60,7 @@ class CustomerDetailSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "uid",
+            "first_login_free_delivery",
             "address_count",
             "order_count",
             "lifetime_value",
@@ -69,16 +74,20 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
     """Create / update serializer with business-level duplicate checks."""
 
     mobile_number = serializers.CharField(
-        max_length=20, validators=[validate_mobile_number]
+        max_length=20,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
     )
 
     class Meta:
         model = Customer
         fields = (
             "full_name",
-            "mobile_number",
             "email",
+            "mobile_number",
             "status",
+            "is_email_verified",
             "is_mobile_verified",
             "notes",
         )
@@ -86,8 +95,8 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
         # UniqueValidators that return 400 before our validators run. Drop them
         # so duplicates surface as a meaningful 409 Conflict instead.
         extra_kwargs = {
-            "mobile_number": {"validators": []},
-            "email": {"validators": []},
+            "mobile_number": {"validators": [], "required": False, "allow_null": True},
+            "email": {"validators": [], "required": False, "allow_null": True},
         }
 
     def validate_full_name(self, value):
@@ -97,7 +106,11 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate_mobile_number(self, value):
-        value = normalise_mobile(value)
+        if value is None or not str(value).strip():
+            return None
+        raw = str(value).strip()
+        validate_mobile_number(raw)
+        value = normalise_mobile(raw)
         queryset = Customer.all_objects.filter(mobile_number=value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
@@ -113,9 +126,9 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate_email(self, value):
-        if not value:
+        if not value or not str(value).strip():
             return None
-        value = value.strip().lower()
+        value = str(value).strip().lower()
         queryset = Customer.all_objects.filter(email=value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
@@ -128,6 +141,16 @@ class CustomerWriteSerializer(serializers.ModelSerializer):
                 details={"email": value},
             )
         return value
+
+    def validate(self, attrs):
+        if self.instance is None:
+            has_email = bool(attrs.get("email"))
+            has_mobile = bool(attrs.get("mobile_number"))
+            if not has_email and not has_mobile:
+                raise serializers.ValidationError(
+                    {"email": "Provide an email address (primary login) or mobile number."}
+                )
+        return attrs
 
 
 class CustomerStatusSerializer(serializers.Serializer):

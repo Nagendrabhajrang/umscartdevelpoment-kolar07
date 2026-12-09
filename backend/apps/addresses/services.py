@@ -39,6 +39,43 @@ def create_address(customer, **data) -> Address:
     address = Address(customer_id=customer_id, is_default=is_default, **data)
     address.full_clean(exclude=["uid", "created_at", "updated_at"])
     address.save()
+
+    # If the customer signed up via Email OTP and had no contact phone or name
+    # on file yet, adopt the first delivery recipient details if unclaimed.
+    try:
+        from apps.customers.models import Customer
+        from common.validators import canonical_mobile
+
+        customer_obj = (
+            customer
+            if isinstance(customer, Customer)
+            else Customer.objects.filter(pk=customer_id).first()
+        )
+        if customer_obj is not None:
+            cust_updates = []
+            if not customer_obj.full_name and address.recipient_name:
+                customer_obj.full_name = address.recipient_name.strip()
+                cust_updates.append("full_name")
+            if not customer_obj.mobile_number and address.recipient_mobile:
+                candidate_mobile = canonical_mobile(address.recipient_mobile)
+                if candidate_mobile and not Customer.all_objects.filter(
+                    mobile_number=candidate_mobile
+                ).exists():
+                    from apps.accounts.models import User
+
+                    if not User.objects.filter(mobile_number=candidate_mobile).exists():
+                        customer_obj.mobile_number = candidate_mobile
+                        cust_updates.append("mobile_number")
+                        link = getattr(customer_obj, "auth_profile", None)
+                        linked_user = getattr(link, "user", None) if link else None
+                        if linked_user and not linked_user.mobile_number:
+                            linked_user.mobile_number = candidate_mobile
+                            linked_user.save(update_fields=["mobile_number"])
+            if cust_updates:
+                customer_obj.save(update_fields=[*cust_updates, "updated_at"])
+    except Exception:  # pragma: no cover - never block address creation
+        logger.debug("Optional customer mobile/name backfill skipped", exc_info=True)
+
     logger.info("Address created id=%s customer=%s", address.id, customer_id)
     return address
 

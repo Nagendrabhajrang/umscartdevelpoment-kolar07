@@ -48,10 +48,16 @@ class CheckoutView(APIView):
         ),
     )
     def post(self, request):
+        from apps.cart import services as cart_services
+
         customer = resolve_customer(request)
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        guest_key = request.META.get("HTTP_X_GUEST_CART", "")
+        if guest_key:
+            cart_services.adopt_guest_cart(guest_key, customer)
 
         address = get_customer_address_or_404(customer, data["address"])
         order = services.checkout(
@@ -90,13 +96,14 @@ class GuestOrderLookupView(APIView):
         from apps.orders.models import Order
 
         number = (request.query_params.get("order_number") or "").strip()
+        email = (request.query_params.get("email") or "").strip().lower()
         mobile = (request.query_params.get("mobile_number") or "").strip()
-        if not number or not mobile:
+        if not number or (not email and not mobile):
             return Response(
                 {
                     "error": {
                         "code": "order_lookup_incomplete",
-                        "message": "Enter your order number and mobile number.",
+                        "message": "Enter your order number and your email address or mobile number.",
                         "status": 400,
                     }
                 },
@@ -110,13 +117,26 @@ class GuestOrderLookupView(APIView):
             .filter(order_number__iexact=number)
             .first()
         )
-        if order is None or order.customer.mobile_number != canonical_mobile(mobile):
+        matched = False
+        if order is not None:
+            if email and (order.customer.email or "").strip().lower() == email:
+                matched = True
+            if not matched and mobile:
+                norm_mobile = canonical_mobile(mobile)
+                cust_mobile = canonical_mobile(order.customer.mobile_number or "")
+                addr_mobile = canonical_mobile(
+                    getattr(order.address, "recipient_mobile", "") or ""
+                )
+                if norm_mobile and norm_mobile in {cust_mobile, addr_mobile}:
+                    matched = True
+
+        if order is None or not matched:
             return Response(
                 {
                     "error": {
                         "code": "order_not_found",
                         "message": (
-                            "No order matches that number and mobile number."
+                            "No order matches those details."
                         ),
                         "status": 404,
                     }
@@ -274,6 +294,9 @@ class CheckoutPreviewView(APIView):
         serializer.is_valid(raise_exception=True)
 
         if customer is not None:
+            guest_key = request.META.get("HTTP_X_GUEST_CART", "")
+            if guest_key:
+                cart_services.adopt_guest_cart(guest_key, customer)
             cart = cart_services.get_or_create_active_cart(customer)
         else:
             guest_key = request.META.get("HTTP_X_GUEST_CART", "")
@@ -289,6 +312,11 @@ class CheckoutPreviewView(APIView):
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+        coupon_code = serializer.validated_data.get("coupon_code")
+        if coupon_code is not None and coupon_code.strip():
+            cart.coupon_code = coupon_code.strip().upper()
+            cart.save(update_fields=["coupon_code", "updated_at"])
 
         summary = cart_services.build_cart_summary(cart)
         return Response(CartSummarySerializer(summary).data)
@@ -312,12 +340,12 @@ class OrderViewSet(BaseModelViewSet):
 
     filterset_class = OrderFilter
     search_fields = (
-        "order_number", "customer__full_name", "customer__mobile_number",
+        "order_number", "customer__full_name", "customer__email", "customer__mobile_number",
         "delivery_recipient_name", "delivery_recipient_mobile",
     )
     ordering_fields = ("created_at", "grand_total", "status")
     ordering = ("-created_at",)
-    # Accepts a numeric id, a UUID, or an order number such as UMS-20261109-A1B2C3.
+    # Accepts a numeric id, a UUID, or an order number such as USM261.
     lookup_value_regex = r"[A-Za-z0-9-]{1,64}"
 
     def get_queryset(self):

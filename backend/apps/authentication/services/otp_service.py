@@ -200,6 +200,39 @@ def verify_otp(*, user, purpose: str, code: str) -> OTPVerification:
     return record
 
 
+def require_usable_challenge(*, user, purpose: str) -> OTPVerification:
+    """Ensure a fresh, unconsumed OTP challenge exists (used before MSG91 verify)."""
+    record = (
+        OTPVerification.objects.filter(user=user, purpose=purpose)
+        .order_by("-created_at")
+        .first()
+    )
+    if record is None:
+        raise ValidationError(message="Request a code first.", code="otp_not_requested")
+    if record.is_verified:
+        raise ValidationError(
+            message="This code has already been used. Request a new one.",
+            code="otp_already_used",
+        )
+    if record.is_expired:
+        raise ValidationError(
+            message="This code has expired. Request a new one.", code="otp_expired"
+        )
+    if record.is_exhausted:
+        raise ValidationError(
+            message="Too many incorrect attempts. Request a new code.",
+            code="otp_attempts_exhausted",
+        )
+    return record
+
+
+def mark_challenge_verified(record: OTPVerification) -> OTPVerification:
+    """Burn an OTP challenge after external provider (MSG91) token verification."""
+    record.is_verified = True
+    record.save(update_fields=["is_verified"])
+    return record
+
+
 def models_f():
     """Small helper so the F-expression import stays local and obvious."""
     from django.db.models import F

@@ -30,33 +30,39 @@ class UserRole(models.TextChoices):
 
 
 class UserManager(BaseUserManager):
-    """Manager keyed on mobile for customers and username for the admin.
+    """Manager keyed on email for customers and username for the admin.
 
-    Mobile numbers are normalised before every lookup and save so that
-    ``9876543210``, ``+919876543210`` and ``09876543210`` cannot create three
+    Emails are lowercased and mobile numbers are normalised before every lookup
+    and save so case differences or formatting variations cannot create duplicate
     accounts for the same person.
     """
 
     use_in_migrations = True
 
     def _normalise(self, mobile_number):
-        if not mobile_number:
+        if not mobile_number or not str(mobile_number).strip():
             return None
-        canonical = canonical_mobile(mobile_number)
+        canonical = canonical_mobile(str(mobile_number))
         return canonical or None
 
-    def create_user(self, *, mobile_number=None, username=None, email=None,
+    def _normalise_email(self, email):
+        if not email or not str(email).strip():
+            return None
+        return self.normalize_email(str(email).strip()).lower()
+
+    def create_user(self, *, email=None, mobile_number=None, username=None,
                     password=None, role=UserRole.CUSTOMER, **extra_fields):
-        if not mobile_number and not username:
-            raise ValueError("A user needs either a mobile number or a username.")
+        email = self._normalise_email(email)
         mobile_number = self._normalise(mobile_number)
-        username = username.lower().strip() if username else None
-        email = self.normalize_email(email) if email else None
+        username = username.lower().strip() if username and str(username).strip() else None
+
+        if not email and not mobile_number and not username:
+            raise ValueError("A user needs an email address, mobile number, or username.")
 
         user = self.model(
+            email=email,
             mobile_number=mobile_number,
             username=username,
-            email=email,
             role=role,
             **extra_fields,
         )
@@ -77,8 +83,20 @@ class UserManager(BaseUserManager):
             username=username, email=email, password=password, **extra_fields
         )
 
+    def get_by_email(self, email, *, role=UserRole.CUSTOMER):
+        cleaned = self._normalise_email(email)
+        if not cleaned:
+            return None
+        qs = self.filter(email__iexact=cleaned)
+        if role:
+            qs = qs.filter(role=role)
+        return qs.first()
+
     def get_by_mobile(self, mobile_number):
-        return self.filter(mobile_number=self._normalise(mobile_number)).first()
+        normalised = self._normalise(mobile_number)
+        if not normalised:
+            return None
+        return self.filter(mobile_number=normalised).first()
 
     def get_admin(self):
         return self.filter(role=UserRole.ADMIN, is_active=True).first()
@@ -87,10 +105,9 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser, PermissionsMixin):
     """The authentication subject for both admins and customers.
 
-    ``username`` is used only by the single admin account. ``mobile_number`` is
-    used only by customers. Each field is unique-when-present, and a database
-    check constraint enforces that a row actually carries the identifier its
-    role requires - so a customer can never be stored without a mobile number.
+    ``username`` is used only by the single admin account. ``email`` is the
+    primary login identity for customers (unique across customer accounts), and
+    ``mobile_number`` is stored as optional contact detail (unique when set).
     """
 
     username = models.CharField(
@@ -101,16 +118,20 @@ class User(AbstractBaseUser, PermissionsMixin):
         validators=[MinLengthValidator(3)],
         help_text="Admin login name. Customers have no username.",
     )
+    email = models.EmailField(
+        max_length=254,
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Primary customer login identity (lowercased) and admin MFA email.",
+    )
     mobile_number = models.CharField(
         max_length=20,
         unique=True,
         null=True,
         blank=True,
         validators=[validate_mobile_number],
-        help_text="Customer login identity, stored normalised (+91XXXXXXXXXX).",
-    )
-    email = models.EmailField(
-        max_length=254, null=True, blank=True, db_index=True
+        help_text="Optional customer contact mobile number, stored normalised (+91XXXXXXXXXX).",
     )
     role = models.CharField(
         max_length=20, choices=UserRole.choices, default=UserRole.CUSTOMER, db_index=True
@@ -136,6 +157,7 @@ class User(AbstractBaseUser, PermissionsMixin):
             models.CheckConstraint(
                 condition=(
                     models.Q(role="ADMIN", username__isnull=False)
+                    | models.Q(role="CUSTOMER", email__isnull=False)
                     | models.Q(role="CUSTOMER", mobile_number__isnull=False)
                 ),
                 name="user_role_has_identity",
@@ -144,13 +166,18 @@ class User(AbstractBaseUser, PermissionsMixin):
                 condition=models.Q(role__in=["ADMIN", "CUSTOMER"]),
                 name="user_role_valid",
             ),
+            models.UniqueConstraint(
+                fields=["email"],
+                condition=models.Q(role="CUSTOMER", email__isnull=False),
+                name="unique_customer_email",
+            ),
         ]
         indexes = [
             models.Index(fields=["role", "is_active"], name="user_role_active_idx"),
         ]
 
     def __str__(self):
-        return self.username or self.mobile_number or f"user#{self.pk}"
+        return self.username or self.email or self.mobile_number or f"user#{self.pk}"
 
     # -- convenient role checks ------------------------------------------------
     @property
@@ -171,13 +198,16 @@ class User(AbstractBaseUser, PermissionsMixin):
             customer = getattr(link, "customer", None)
             if customer is not None and customer.full_name:
                 return customer.full_name
-        return self.mobile_number or self.email or f"user#{self.pk}"
+        return self.email or self.mobile_number or f"user#{self.pk}"
 
     def save(self, *args, **kwargs):
-        if self.username:
-            self.username = self.username.lower().strip()
-        if self.mobile_number:
-            self.mobile_number = canonical_mobile(self.mobile_number)
+        if self.username is not None:
+            self.username = self.username.lower().strip() or None
+        if self.email is not None:
+            self.email = self.email.strip().lower() or None
+        if self.mobile_number is not None:
+            cleaned_mobile = str(self.mobile_number).strip()
+            self.mobile_number = canonical_mobile(cleaned_mobile) if cleaned_mobile else None
         super().save(*args, **kwargs)
 
 

@@ -11,12 +11,13 @@ class AddressSerializer(serializers.ModelSerializer):
     full_address = serializers.CharField(read_only=True)
     short_address = serializers.CharField(read_only=True)
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
+    customer_email = serializers.CharField(source="customer.email", read_only=True)
     customer_mobile = serializers.CharField(source="customer.mobile_number", read_only=True)
 
     class Meta:
         model = Address
         fields = (
-            "id", "uid", "customer", "customer_name", "customer_mobile", "label",
+            "id", "uid", "customer", "customer_name", "customer_email", "customer_mobile", "label",
             "label_display", "recipient_name", "recipient_mobile", "line1", "line2",
             "landmark", "city", "state", "pincode", "country", "latitude",
             "longitude", "is_default", "delivery_instructions", "full_address",

@@ -251,17 +251,24 @@ async function request(path, { method = "POST", body } = {}) {
 /* ------------------------------------------------------------------ */
 
 export const adminAuthService = {
+  /** Public MSG91 OTP widget config (widgetId + tokenAuth, never authkey). */
+  otpWidgetConfig: () => request("/auth/otp-widget/config/", { method: "GET" }),
+
   /** Step 1: password. Returns an MFA challenge; no session yet. */
   login: (username, password) =>
     request("/admin/login/", { body: { username, password } }),
 
   /**
-   * Step 2: the emailed code. This is the only call that opens an admin session,
+   * Step 2: the emailed code or verified MSG91 widget access token.
+   * This is the only call that opens an admin session,
    * and the HttpOnly cookie is set on its response.
    */
-  verifyMfa: async (code) => {
+  verifyMfa: async (code, msg91AccessToken = null) => {
     clearSessionToken();
-    const data = await request("/admin/verify-mfa/", { body: { code } });
+    const payload = msg91AccessToken
+      ? { msg91_access_token: msg91AccessToken }
+      : { code };
+    const data = await request("/admin/verify-mfa/", { body: payload });
     if (data?.session_token) storeSessionToken(data.session_token);
     return data;
   },
@@ -272,8 +279,12 @@ export const adminAuthService = {
   forgotPassword: (email) =>
     request("/admin/forgot-password/", { body: { email } }),
 
-  verifyResetOtp: (email, code) =>
-    request("/admin/verify-reset-otp/", { body: { email, code } }),
+  verifyResetOtp: (email, code, msg91AccessToken = null) =>
+    request("/admin/verify-reset-otp/", {
+      body: msg91AccessToken
+        ? { email, msg91_access_token: msg91AccessToken }
+        : { email, code },
+    }),
 
   resetPassword: (resetToken, newPassword, confirmPassword) =>
     request("/admin/reset-password/", {
@@ -287,13 +298,21 @@ export const adminAuthService = {
   /** Request the confirmation code needed before a password change. */
   requestChangeOtp: () => request("/admin/change-password/otp/"),
 
-  changePassword: (currentPassword, code, newPassword, confirmPassword) =>
+  changePassword: (
+    currentPassword,
+    code,
+    newPassword,
+    confirmPassword,
+    msg91AccessToken = null,
+  ) =>
     request("/admin/change-password/", {
       body: {
         current_password: currentPassword,
-        code,
         new_password: newPassword,
         confirm_password: confirmPassword,
+        ...(msg91AccessToken
+          ? { msg91_access_token: msg91AccessToken }
+          : { code }),
       },
     }),
 

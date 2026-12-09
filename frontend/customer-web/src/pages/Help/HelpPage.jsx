@@ -55,7 +55,7 @@ export default function HelpPage() {
   const phone = settings?.contact_phone;
   const email = settings?.contact_email;
   const address = settings?.address;
-  const storeName = settings?.store_name || "UMS Mart";
+  const storeName = settings?.store_name || "USM Mart";
 
   return (
     <div className="container-page py-6">

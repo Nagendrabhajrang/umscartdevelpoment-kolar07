@@ -6,21 +6,30 @@ import { useEffect, useRef } from "react";
  */
 export default function Modal({ open, onClose, title, children, footer, size = "md" }) {
   const panelRef = useRef(null);
+  // Keep latest onClose in a ref so parent re-renders while typing never
+  // re-run the open effect or steal focus away from inputs inside the dialog.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
+      if (e.key === "Escape") onCloseRef.current?.();
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panelRef.current?.focus();
+    if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
+      const firstField = panelRef.current.querySelector(
+        'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      );
+      (firstField || panelRef.current).focus();
+    }
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

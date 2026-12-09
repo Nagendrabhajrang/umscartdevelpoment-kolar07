@@ -6,7 +6,7 @@ layer so they can be reused by the management commands and the tests.
 
 from rest_framework import serializers
 
-OTP_FIELD_HELP = "The 6-digit code that was sent to you."
+OTP_FIELD_HELP = "The 4- to 6-digit verification code that was sent to you."
 
 
 class AdminLoginSerializer(serializers.Serializer):
@@ -16,11 +16,22 @@ class AdminLoginSerializer(serializers.Serializer):
 
 class OTPCodeSerializer(serializers.Serializer):
     code = serializers.RegexField(
-        regex=r"^\d{6}$",
+        regex=r"^\d{4,6}$",
         max_length=6,
-        error_messages={"invalid": "Enter the 6-digit code."},
+        required=False,
+        error_messages={"invalid": "Enter a valid 4- to 6-digit code."},
         help_text=OTP_FIELD_HELP,
     )
+    msg91_access_token = serializers.CharField(
+        max_length=4096,
+        required=False,
+        help_text="Verified MSG91 widget access token.",
+    )
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
+        return attrs
 
 
 class AdminForgotPasswordSerializer(serializers.Serializer):
@@ -29,7 +40,13 @@ class AdminForgotPasswordSerializer(serializers.Serializer):
 
 class AdminVerifyResetOTPSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
-    code = serializers.RegexField(regex=r"^\d{6}$", max_length=6)
+    code = serializers.RegexField(regex=r"^\d{4,6}$", max_length=6, required=False)
+    msg91_access_token = serializers.CharField(max_length=4096, required=False)
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
+        return attrs
 
 
 class AdminResetPasswordSerializer(serializers.Serializer):
@@ -47,11 +64,14 @@ class AdminResetPasswordSerializer(serializers.Serializer):
 
 class AdminChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(max_length=128, trim_whitespace=False, style={"input_type": "password"})
-    code = serializers.RegexField(regex=r"^\d{6}$", max_length=6)
+    code = serializers.RegexField(regex=r"^\d{4,6}$", max_length=6, required=False)
+    msg91_access_token = serializers.CharField(max_length=4096, required=False)
     new_password = serializers.CharField(max_length=128, trim_whitespace=False, style={"input_type": "password"})
     confirm_password = serializers.CharField(max_length=128, trim_whitespace=False, style={"input_type": "password"})
 
     def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
         if attrs["new_password"] != attrs["confirm_password"]:
             raise serializers.ValidationError(
                 {"confirm_password": "The two passwords do not match."}
@@ -59,16 +79,76 @@ class AdminChangePasswordSerializer(serializers.Serializer):
         return attrs
 
 
-class MobileSerializer(serializers.Serializer):
-    mobile_number = serializers.CharField(
-        max_length=20,
-        help_text="Indian mobile number. 9876543210, +919876543210 and 09876543210 are equivalent.",
+class CustomerEmailOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField(
+        max_length=254,
+        help_text="Customer email address (primary login identity).",
     )
 
 
 class CustomerVerifyOTPSerializer(serializers.Serializer):
-    mobile_number = serializers.CharField(max_length=20)
-    code = serializers.RegexField(regex=r"^\d{6}$", max_length=6, help_text=OTP_FIELD_HELP)
+    email = serializers.EmailField(
+        max_length=254,
+        help_text="Customer email address (primary login identity).",
+    )
+    code = serializers.RegexField(
+        regex=r"^\d{4,6}$",
+        max_length=6,
+        required=False,
+        help_text=OTP_FIELD_HELP,
+    )
+    msg91_access_token = serializers.CharField(
+        max_length=4096,
+        required=False,
+        help_text="Verified MSG91 widget access token.",
+    )
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
+        return attrs
+
+
+class CustomerEmailChangeOldRequestSerializer(serializers.Serializer):
+    old_email = serializers.EmailField(max_length=254)
+
+
+class CustomerEmailChangeOldVerifySerializer(serializers.Serializer):
+    old_email = serializers.EmailField(max_length=254)
+    code = serializers.RegexField(
+        regex=r"^\d{4,6}$",
+        max_length=6,
+        required=False,
+        help_text=OTP_FIELD_HELP,
+    )
+    msg91_access_token = serializers.CharField(max_length=4096, required=False)
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
+        return attrs
+
+
+class CustomerEmailChangeNewRequestSerializer(serializers.Serializer):
+    change_token = serializers.CharField(max_length=1024)
+    new_email = serializers.EmailField(max_length=254)
+
+
+class CustomerEmailChangeNewVerifySerializer(serializers.Serializer):
+    change_token = serializers.CharField(max_length=1024)
+    new_email = serializers.EmailField(max_length=254)
+    code = serializers.RegexField(
+        regex=r"^\d{4,6}$",
+        max_length=6,
+        required=False,
+        help_text=OTP_FIELD_HELP,
+    )
+    msg91_access_token = serializers.CharField(max_length=4096, required=False)
+
+    def validate(self, attrs):
+        if not attrs.get("code") and not attrs.get("msg91_access_token"):
+            raise serializers.ValidationError({"code": "Enter the verification code."})
+        return attrs
 
 
 class RefreshTokenSerializer(serializers.Serializer):
@@ -76,7 +156,7 @@ class RefreshTokenSerializer(serializers.Serializer):
 
 
 class CustomerProfileSerializer(serializers.Serializer):
-    """Profile fields a customer owns. Identity fields stay read-only."""
+    """Profile fields a customer owns. Primary login identity (email) stays read-only."""
 
     # `display_name` is what the read payload calls this field, so accept the
     # same spelling on write instead of making callers translate.
@@ -84,7 +164,19 @@ class CustomerProfileSerializer(serializers.Serializer):
     display_name = serializers.CharField(
         max_length=150, required=False, allow_blank=True, write_only=True
     )
-    email = serializers.EmailField(max_length=254, required=False, allow_blank=True, allow_null=True)
+    mobile_number = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, allow_null=True
+    )
+
+    def validate_mobile_number(self, value):
+        if value is None or not str(value).strip():
+            return None
+        from common.validators import canonical_mobile, is_indian_mobile
+
+        raw = str(value).strip()
+        if not is_indian_mobile(raw):
+            raise serializers.ValidationError("Enter a valid 10-digit Indian mobile number.")
+        return canonical_mobile(raw)
 
     def validate(self, attrs):
         alias = attrs.pop("display_name", None)

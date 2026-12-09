@@ -557,6 +557,17 @@ def _invalidate_coupon_if_needed(cart: Cart) -> None:
         logger.info("Coupon invalidated for cart=%s", cart.id)
 
 
+FIRST_LOGIN_FREE_DELIVERY_NAME = "First-time login free delivery"
+
+
+def is_eligible_for_first_login_free_delivery(customer) -> bool:
+    """True when the customer holds an unused first-time login free delivery benefit."""
+    return bool(
+        customer is not None
+        and getattr(customer, "first_login_free_delivery", False)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Pricing summary (consumed by the cart detail endpoint and checkout)
 # ---------------------------------------------------------------------------
@@ -598,7 +609,9 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         best = None
 
     discount_amount = round_money(best.discount_amount) if best else Decimal("0.00")
-    free_delivery = bool(best and best.free_delivery)
+    promo_free_delivery = bool(best and best.free_delivery)
+    first_login_free = is_eligible_for_first_login_free_delivery(cart.customer)
+    free_delivery = promo_free_delivery or first_login_free
 
     discounted_subtotal = max(Decimal("0.00"), subtotal - discount_amount)
 
@@ -606,7 +619,11 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         delivery = {
             "delivery_charge": Decimal("0.00"),
             "is_free_delivery": True,
-            "applied_slab": "Promotion: free delivery",
+            "applied_slab": (
+                "Promotion: free delivery"
+                if promo_free_delivery
+                else "First-time login: free delivery"
+            ),
             "free_delivery_threshold": round_money(settings_obj.free_delivery_threshold),
             "amount_to_free_delivery": Decimal("0.00"),
         }
@@ -646,6 +663,7 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         "discounted_subtotal": str(discounted_subtotal),
         "delivery_charge": str(delivery_charge),
         "is_free_delivery": delivery["is_free_delivery"],
+        "first_order_free_delivery": first_login_free,
         "free_delivery_threshold": str(delivery["free_delivery_threshold"]),
         "amount_to_free_delivery": str(delivery["amount_to_free_delivery"]),
         "packaging_charge": str(packaging),

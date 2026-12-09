@@ -52,7 +52,7 @@ const EMPTY = {
 
 export default function CheckoutPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, revalidate } = useAuth();
   const { profile, refresh: refreshProfile } = useCustomer();
   const { refresh: refreshCart, cart } = useCart();
   const { notify } = useNotification();
@@ -183,15 +183,17 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (seeded.current) return;
     seeded.current = true;
-    const mobile = user?.mobile_number || "";
+    const mobile = profile?.mobile_number || user?.mobile_number || "";
     const digits = mobile.replace(/\D/g, "");
     const candidate = (profile?.full_name || user?.display_name || "").trim();
-    const looksLikeMobile = /^[+]?\d[\d\s-]{7,}$/.test(candidate) &&
-      candidate.replace(/\D/g, "").endsWith(digits.slice(-10));
+    const looksLikeIdentity =
+      candidate.includes("@") ||
+      (/^[+]?\d[\d\s-]{7,}$/.test(candidate) &&
+        (!digits || candidate.replace(/\D/g, "").endsWith(digits.slice(-10))));
 
     setForm((current) => ({
       ...current,
-      recipient_name: current.recipient_name || (looksLikeMobile ? "" : candidate),
+      recipient_name: current.recipient_name || (looksLikeIdentity ? "" : candidate),
       recipient_mobile: current.recipient_mobile || mobile,
     }));
   }, [user, profile]);
@@ -284,6 +286,7 @@ export default function CheckoutPage() {
       }
 
       await refreshCart();
+      revalidate?.({ silent: true }).catch(() => {});
       notify.success(`Order ${order.order_number} placed`);
 
       if (method === "upi" && order.payment_id) {
@@ -709,7 +712,11 @@ export default function CheckoutPage() {
               <Row label="To pay" value={formatMoney(preview.grand_total)} bold />
             </dl>
 
-            {!preview.is_free_delivery && Number(preview.amount_to_free_delivery) > 0 ? (
+            {preview.first_order_free_delivery ? (
+              <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] font-semibold text-emerald-800">
+                First-time login offer: FREE delivery applied on your first order!
+              </p>
+            ) : !preview.is_free_delivery && Number(preview.amount_to_free_delivery) > 0 ? (
               <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-800">
                 Add {formatMoney(preview.amount_to_free_delivery)} more for free delivery
               </p>

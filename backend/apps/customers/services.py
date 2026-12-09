@@ -13,32 +13,51 @@ logger = logging.getLogger("apps.customers")
 
 
 @transaction.atomic
-def create_customer(*, full_name, mobile_number, email=None, status=CustomerStatus.ACTIVE,
-                    notes="", is_mobile_verified=False) -> Customer:
-    """Create a customer, enforcing the unique mobile/email business rules."""
-    mobile_number = normalise_mobile(mobile_number)
+def create_customer(
+    *,
+    full_name,
+    mobile_number=None,
+    email=None,
+    status=CustomerStatus.ACTIVE,
+    notes="",
+    is_email_verified=False,
+    is_mobile_verified=False,
+) -> Customer:
+    """Create a customer, enforcing unique email (primary) and mobile rules."""
+    mobile_number = (
+        normalise_mobile(mobile_number)
+        if mobile_number and str(mobile_number).strip()
+        else None
+    )
     email = (email or "").strip().lower() or None
 
-    if Customer.all_objects.filter(mobile_number=mobile_number).exists():
-        raise ConflictError(
-            message="A customer with this mobile number already exists.",
-            code="duplicate_mobile_number",
-            details={"mobile_number": mobile_number},
+    if not email and not mobile_number:
+        raise BusinessRuleError(
+            message="Provide an email address or mobile number.",
+            code="missing_customer_identity",
         )
+
     if email and Customer.all_objects.filter(email=email).exists():
         raise ConflictError(
             message="A customer with this email address already exists.",
             code="duplicate_email",
             details={"email": email},
         )
+    if mobile_number and Customer.all_objects.filter(mobile_number=mobile_number).exists():
+        raise ConflictError(
+            message="A customer with this mobile number already exists.",
+            code="duplicate_mobile_number",
+            details={"mobile_number": mobile_number},
+        )
 
     try:
         customer = Customer.objects.create(
             full_name=full_name.strip(),
-            mobile_number=mobile_number,
             email=email,
+            mobile_number=mobile_number,
             status=status,
             notes=notes or "",
+            is_email_verified=is_email_verified,
             is_mobile_verified=is_mobile_verified,
         )
     except IntegrityError as exc:  # race between the check and the insert
@@ -47,27 +66,47 @@ def create_customer(*, full_name, mobile_number, email=None, status=CustomerStat
             code="duplicate_customer",
         ) from exc
 
-    logger.info("Customer created id=%s mobile=%s", customer.id, customer.mobile_number)
+    logger.info(
+        "Customer created id=%s email=%s mobile=%s",
+        customer.id,
+        customer.email,
+        customer.mobile_number,
+    )
     return customer
 
 
 @transaction.atomic
 def update_customer(customer: Customer, **data) -> Customer:
-    """Update the mutable fields of a customer."""
-    if "mobile_number" in data and data["mobile_number"]:
-        candidate = normalise_mobile(data["mobile_number"])
-        clash = (
-            Customer.all_objects.filter(mobile_number=candidate)
-            .exclude(pk=customer.pk)
-            .exists()
-        )
-        if clash:
-            raise ConflictError(
-                message="Another customer already uses this mobile number.",
-                code="duplicate_mobile_number",
-                details={"mobile_number": candidate},
+    """Update the mutable fields of a customer and sync any linked auth User."""
+    auth_link = getattr(customer, "auth_profile", None)
+    linked_user = getattr(auth_link, "user", None) if auth_link else None
+
+    if "mobile_number" in data:
+        raw_mobile = data["mobile_number"]
+        if raw_mobile and str(raw_mobile).strip():
+            candidate = normalise_mobile(str(raw_mobile).strip())
+            clash = (
+                Customer.all_objects.filter(mobile_number=candidate)
+                .exclude(pk=customer.pk)
+                .exists()
             )
-        data["mobile_number"] = candidate
+            if not clash and linked_user is not None:
+                from apps.accounts.models import User
+
+                clash = (
+                    User.objects.filter(mobile_number=candidate)
+                    .exclude(pk=linked_user.pk)
+                    .exists()
+                )
+            if clash:
+                raise ConflictError(
+                    message="Another customer already uses this mobile number.",
+                    code="duplicate_mobile_number",
+                    details={"mobile_number": candidate},
+                )
+            data["mobile_number"] = candidate
+        else:
+            data["mobile_number"] = None
 
     if "email" in data:
         candidate_email = (data["email"] or "").strip().lower() or None
@@ -77,6 +116,14 @@ def update_customer(customer: Customer, **data) -> Customer:
                 .exclude(pk=customer.pk)
                 .exists()
             )
+            if not clash and linked_user is not None:
+                from apps.accounts.models import User, UserRole
+
+                clash = (
+                    User.objects.filter(role=UserRole.CUSTOMER, email__iexact=candidate_email)
+                    .exclude(pk=linked_user.pk)
+                    .exists()
+                )
             if clash:
                 raise ConflictError(
                     message="Another customer already uses this email address.",
@@ -88,6 +135,22 @@ def update_customer(customer: Customer, **data) -> Customer:
     for field, value in data.items():
         setattr(customer, field, value)
     customer.save()
+
+    if linked_user is not None:
+        user_updates = []
+        if "mobile_number" in data and linked_user.mobile_number != customer.mobile_number:
+            linked_user.mobile_number = customer.mobile_number
+            user_updates.append("mobile_number")
+        if (
+            "email" in data
+            and customer.email
+            and linked_user.email != customer.email
+        ):
+            linked_user.email = customer.email
+            user_updates.append("email")
+        if user_updates:
+            linked_user.save(update_fields=user_updates)
+
     logger.info("Customer updated id=%s fields=%s", customer.id, sorted(data))
     return customer
 

@@ -76,6 +76,28 @@ export function initials(name = "") {
     .join("");
 }
 
+/**
+ * Resolve a human-friendly person name from `full_name` or `email` so the UI
+ * shows the person's name instead of a generic "My account" label.
+ */
+export function resolvePersonName(fullName = "", email = "") {
+  const raw = String(fullName || "").trim();
+  const isRawIdentity = raw.includes("@") || /^[+]?\d[\d\s-]*$/.test(raw);
+  if (raw && !isRawIdentity) {
+    return raw;
+  }
+  const cleanEmail = String(email || "").trim();
+  if (cleanEmail.includes("@")) {
+    const local = cleanEmail.split("@")[0] || "";
+    const formatted = local
+      .replace(/[._-]+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    if (formatted) return formatted;
+  }
+  return "User";
+}
+
 /** "3 items" / "1 item" */
 export function pluralise(n, singular, plural) {
   return `${n} ${n === 1 ? singular : plural || `${singular}s`}`;

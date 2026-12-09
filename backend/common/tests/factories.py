@@ -17,7 +17,7 @@ from apps.store_settings.models import DeliverySlab, StoreSettings
 def make_store(**overrides):
     settings_obj = StoreSettings.load()
     defaults = {
-        "store_name": "UMS Mart",
+        "store_name": "USM Mart",
         "delivery_charge": Decimal("40.00"),
         "free_delivery_threshold": Decimal("500.00"),
         "minimum_order_value": Decimal("0.00"),
@@ -26,10 +26,10 @@ def make_store(**overrides):
         "delivery_eta_minutes": 45,
         "cod_enabled": True,
         "upi_enabled": True,
-        "upi_id": "umsmart@okhdfcbank",
-        "upi_payee_name": "UMS Mart",
+        "upi_id": "usmmart@okhdfcbank",
+        "upi_payee_name": "USM Mart",
         "is_store_open": True,
-        "order_prefix": "UMS",
+        "order_prefix": "USM",
     }
     defaults.update(overrides)
     for field, value in defaults.items():
@@ -85,8 +85,8 @@ def make_product(category=None, quantity: int = 100, **overrides):
 def make_address(customer, **overrides):
     defaults = {
         "label": AddressLabel.HOME,
-        "recipient_name": customer.full_name,
-        "recipient_mobile": customer.mobile_number,
+        "recipient_name": customer.full_name or "Test Recipient",
+        "recipient_mobile": customer.mobile_number or "+919000000001",
         "line1": "1 Test Street",
         "line2": "Test Area",
         "city": "Bengaluru",

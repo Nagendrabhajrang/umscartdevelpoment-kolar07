@@ -3,6 +3,14 @@ import { useNavigate } from "react-router-dom";
 
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminAuthService } from "../../services/adminAuthService";
+import {
+  ensureMsg91Initialized,
+  fetchOtpWidgetConfig,
+  getMsg91OtpLength,
+  msg91RetryOtp,
+  msg91SendOtp,
+  msg91VerifyOtp,
+} from "../../services/msg91Widget";
 
 /**
  * Administrator sign-in.
@@ -35,6 +43,10 @@ export default function AdminLoginPage() {
   const [emailHint, setEmailHint] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState(null);
+  const [otpProvider, setOtpProvider] = useState("msg91");
+  const [otpLength, setOtpLength] = useState(4);
+  const [msg91ReqId, setMsg91ReqId] = useState(null);
+  const [msg91Identifier, setMsg91Identifier] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -59,8 +71,33 @@ export default function AdminLoginPage() {
   }, [cooldown]);
 
   useEffect(() => {
+    let active = true;
+    fetchOtpWidgetConfig().then((cfg) => {
+      if (!active) return;
+      if (!cfg?.enabled) {
+        setOtpProvider("local");
+        setOtpLength(cfg?.otpLength || 6);
+        return;
+      }
+      setOtpProvider("msg91");
+      setOtpLength(cfg.otpLength || 4);
+      ensureMsg91Initialized()
+        .then((liveCfg) => {
+          if (active && liveCfg?.otpLength) setOtpLength(liveCfg.otpLength);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (screen === "mfa") codeRef.current?.focus();
   }, [screen]);
+
+  const expectedOtpLength = otpProvider === "msg91" ? otpLength || 4 : 6;
+  const minRequiredLength = otpProvider === "msg91" ? 4 : 6;
 
   const resetMessages = () => {
     setError(null);
@@ -79,9 +116,26 @@ export default function AdminLoginPage() {
     try {
       const data = await startLogin(username.trim(), password);
       setEmailHint(data?.email_hint || "");
-      setDevCode(data?.dev_otp || null);
+      if (data?.provider === "msg91" && data?.msg91_identifier) {
+        const widgetRes = await msg91SendOtp(data.msg91_identifier);
+        setOtpProvider("msg91");
+        setOtpLength(widgetRes?.otpLength || getMsg91OtpLength() || 4);
+        setMsg91Identifier(data.msg91_identifier);
+        setMsg91ReqId(widgetRes?.reqId || null);
+        setDevCode(null);
+        if (widgetRes?.autoAccessToken) {
+          await completeLogin("", widgetRes.autoAccessToken);
+          navigate("/", { replace: true });
+          return;
+        }
+      } else {
+        setOtpProvider("local");
+        setOtpLength(6);
+        setMsg91ReqId(null);
+        setDevCode(data?.dev_otp || null);
+      }
       setScreen("mfa");
-      setCooldown(RESEND_SECONDS);
+      setCooldown(data?.resend_cooldown_seconds ?? RESEND_SECONDS);
       // The password is not needed again; drop it from memory.
       setPassword("");
     } catch (e) {
@@ -91,17 +145,22 @@ export default function AdminLoginPage() {
     }
   };
 
-  /* ---------------- step 2: email code ---------------- */
+  /* ---------------- step 2: email / MSG91 code ---------------- */
   const handleCode = async (event) => {
     event.preventDefault();
     resetMessages();
-    if (code.length !== 6) {
-      setError("Enter the 6-digit code from your email.");
+    if (code.length !== expectedOtpLength) {
+      setError(`Enter the ${expectedOtpLength}-digit code.`);
       return;
     }
     setBusy(true);
     try {
-      await completeLogin(code);
+      if (otpProvider === "msg91") {
+        const { accessToken } = await msg91VerifyOtp(code, msg91ReqId);
+        await completeLogin(code, accessToken);
+      } else {
+        await completeLogin(code);
+      }
       navigate("/", { replace: true });
     } catch (e) {
       setCode("");
@@ -118,9 +177,18 @@ export default function AdminLoginPage() {
     setBusy(true);
     try {
       const data = await resendMfa(username.trim());
-      setDevCode(data?.dev_otp || null);
+      if (data?.provider === "msg91" || otpProvider === "msg91") {
+        const target = data?.msg91_identifier || msg91Identifier;
+        const widgetRes = msg91ReqId
+          ? await msg91RetryOtp(msg91ReqId, target)
+          : await msg91SendOtp(target);
+        setMsg91ReqId(widgetRes?.reqId || msg91ReqId);
+        setDevCode(null);
+      } else {
+        setDevCode(data?.dev_otp || null);
+      }
       setCode("");
-      setCooldown(RESEND_SECONDS);
+      setCooldown(data?.resend_cooldown_seconds ?? RESEND_SECONDS);
       setNotice("A new code has been sent.");
     } catch (e) {
       setError(e?.message || "Could not resend the code.");
@@ -141,7 +209,19 @@ export default function AdminLoginPage() {
     setBusy(true);
     try {
       const data = await adminAuthService.forgotPassword(forgotEmail.trim());
-      setDevCode(data?.dev_otp || null);
+      if (data?.provider === "msg91") {
+        const widgetRes = await msg91SendOtp(forgotEmail.trim()).catch(
+          () => null,
+        );
+        setOtpProvider("msg91");
+        setOtpLength(widgetRes?.otpLength || getMsg91OtpLength() || 4);
+        setMsg91ReqId(widgetRes?.reqId || null);
+        setDevCode(null);
+      } else {
+        setOtpProvider("local");
+        setOtpLength(6);
+        setDevCode(data?.dev_otp || null);
+      }
       // The API is deliberately vague here, and so is the UI.
       setNotice(data?.message || "If that email is registered, a reset code has been sent.");
       setStep("reset-code");
@@ -158,13 +238,23 @@ export default function AdminLoginPage() {
   const handleResetCode = async (event) => {
     event.preventDefault();
     resetMessages();
-    if (code.length !== 6) {
-      setError("Enter the 6-digit code.");
+    if (code.length !== expectedOtpLength) {
+      setError(`Enter the ${expectedOtpLength}-digit code.`);
       return;
     }
     setBusy(true);
     try {
-      const data = await adminAuthService.verifyResetOtp(forgotEmail.trim(), code);
+      let data;
+      if (otpProvider === "msg91") {
+        const { accessToken } = await msg91VerifyOtp(code, msg91ReqId);
+        data = await adminAuthService.verifyResetOtp(
+          forgotEmail.trim(),
+          code,
+          accessToken,
+        );
+      } else {
+        data = await adminAuthService.verifyResetOtp(forgotEmail.trim(), code);
+      }
       setResetToken(data?.reset_token || null);
       setCode("");
       setStep("new-password");
@@ -210,7 +300,7 @@ export default function AdminLoginPage() {
       ? "Two-step verification"
       : screen === "forgot"
         ? "Reset your password"
-        : "UMS Mart admin";
+        : "USM Mart admin";
 
   const subheading =
     screen === "mfa"
@@ -229,7 +319,7 @@ export default function AdminLoginPage() {
             U
           </span>
           <div>
-            <p className="text-lg font-extrabold tracking-tight text-slate-900">UMS Mart</p>
+            <p className="text-lg font-extrabold tracking-tight text-slate-900">USM Mart</p>
             <p className="text-xs font-medium text-slate-500">Store administration</p>
           </div>
         </div>
@@ -328,7 +418,7 @@ export default function AdminLoginPage() {
                   htmlFor="mfa-code"
                   className="mb-1.5 block text-xs font-semibold text-slate-700"
                 >
-                  6-digit code
+                  {`${expectedOtpLength}-digit code`}
                 </label>
                 <input
                   id="mfa-code"
@@ -336,10 +426,14 @@ export default function AdminLoginPage() {
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  maxLength={6}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value.replace(/\D/g, "").slice(0, expectedOtpLength),
+                    )
+                  }
+                  maxLength={expectedOtpLength}
                   className="h-14 w-full rounded-xl border border-slate-300 bg-white text-center text-2xl font-bold tracking-[0.5em] text-slate-900 placeholder:tracking-[0.3em] placeholder:text-slate-300 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                  placeholder="••••••"
+                  placeholder={"•".repeat(expectedOtpLength)}
                 />
               </div>
 
@@ -353,7 +447,7 @@ export default function AdminLoginPage() {
 
               <button
                 type="submit"
-                disabled={busy || code.length !== 6}
+                disabled={busy || code.length < minRequiredLength}
                 className="h-11 w-full rounded-xl bg-brand-600 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? "Verifying…" : "Verify and sign in"}
@@ -433,7 +527,7 @@ export default function AdminLoginPage() {
                   htmlFor="reset-code"
                   className="mb-1.5 block text-xs font-semibold text-slate-700"
                 >
-                  6-digit code
+                  {`${expectedOtpLength}-digit code`}
                 </label>
                 <input
                   id="reset-code"
@@ -441,10 +535,14 @@ export default function AdminLoginPage() {
                   autoComplete="one-time-code"
                   autoFocus
                   value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  maxLength={6}
+                  onChange={(e) =>
+                    setCode(
+                      e.target.value.replace(/\D/g, "").slice(0, expectedOtpLength),
+                    )
+                  }
+                  maxLength={expectedOtpLength}
                   className="h-14 w-full rounded-xl border border-slate-300 bg-white text-center text-2xl font-bold tracking-[0.5em] text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
-                  placeholder="••••••"
+                  placeholder={"•".repeat(expectedOtpLength)}
                 />
               </div>
               {devCode ? (
@@ -456,7 +554,7 @@ export default function AdminLoginPage() {
               ) : null}
               <button
                 type="submit"
-                disabled={busy || code.length !== 6}
+                disabled={busy || code.length < minRequiredLength}
                 className="h-11 w-full rounded-xl bg-brand-600 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? "Verifying…" : "Continue"}

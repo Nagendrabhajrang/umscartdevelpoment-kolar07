@@ -59,6 +59,7 @@ def list_orders(filters: dict | None = None) -> QuerySet[Order]:
         queryset = queryset.filter(
             Q(order_number__icontains=search)
             | Q(customer__full_name__icontains=search)
+            | Q(customer__email__icontains=search)
             | Q(customer__mobile_number__icontains=search)
             | Q(delivery_recipient_name__icontains=search)
             | Q(delivery_recipient_mobile__icontains=search)

@@ -147,12 +147,12 @@ def send_otp_email(*, to: str, code: str, purpose_label: str, minutes: int) -> b
         to=to,
         # Never put the code in the subject: subject lines travel in provider
         # logs, notification previews and mail-client telemetry in clear text.
-        subject=f"UMS Mart verification code ({purpose_label})",
+        subject=f"USM Mart verification code ({purpose_label})",
         template="otp",
         context={
             "code": code,
             "purpose_label": purpose_label,
             "validity_minutes": minutes,
-            "store_name": "UMS Mart",
+            "store_name": "USM Mart",
         },
     )

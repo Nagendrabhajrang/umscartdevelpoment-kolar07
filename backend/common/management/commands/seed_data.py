@@ -288,10 +288,10 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     def _seed_store_settings(self):
         settings_obj = StoreSettings.load()
-        settings_obj.store_name = "UMS Mart"
+        settings_obj.store_name = "USM Mart"
         settings_obj.tagline = "Fresh groceries, delivered in 45 minutes"
         settings_obj.contact_phone = "+919876543210"
-        settings_obj.contact_email = "support@umsmart.local"
+        settings_obj.contact_email = "support@usmmart.local"
         settings_obj.address = "12 MG Road, Bengaluru, Karnataka 560001, India"
         settings_obj.delivery_charge = Decimal("40.00")
         settings_obj.free_delivery_threshold = Decimal("499.00")
@@ -299,8 +299,9 @@ class Command(BaseCommand):
         settings_obj.delivery_eta_minutes = 45
         settings_obj.default_tax_percent = Decimal("5.00")
         settings_obj.packaging_charge = Decimal("5.00")
-        settings_obj.upi_id = "umsmart@okhdfcbank"
-        settings_obj.upi_payee_name = "UMS Mart"
+        settings_obj.order_prefix = "USM"
+        settings_obj.upi_id = "usmmart@okhdfcbank"
+        settings_obj.upi_payee_name = "USM Mart"
         settings_obj.cod_instructions = (
             "Please keep exact change ready. Our delivery partner cannot "
             "provide change above ₹100."
@@ -469,7 +470,7 @@ class Command(BaseCommand):
                     "selling_price": Decimal(str(price)),
                     "short_description": f"{name} - quality checked and delivered fresh.",
                     "description": (
-                        f"Buy {name} online at UMS Mart. Sourced from trusted "
+                        f"Buy {name} online at USM Mart. Sourced from trusted "
                         "suppliers, quality checked before dispatch, and delivered "
                         "to your doorstep."
                     ),
@@ -511,8 +512,12 @@ class Command(BaseCommand):
         created = []
         for name, mobile, email in customers:
             customer, _ = Customer.objects.get_or_create(
-                mobile_number=mobile,
-                defaults={"full_name": name, "email": email},
+                email=email,
+                defaults={
+                    "full_name": name,
+                    "mobile_number": mobile,
+                    "is_email_verified": True,
+                },
             )
             created.append(customer)
         self.stdout.write(f"  customers: {Customer.objects.count()}")

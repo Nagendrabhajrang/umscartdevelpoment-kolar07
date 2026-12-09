@@ -77,10 +77,79 @@ class CheckoutServiceTests(TestCase):
         self.assertEqual(order.total_quantity, 2)
 
     def test_order_number_is_generated(self):
+        from django.utils import timezone
+
+        yy = timezone.localtime().strftime("%y")
+        self._fill_cart()
+        order1 = checkout(customer=self.customer, address=self.address,
+                          payment_method=PaymentMethod.COD)
+        self.assertEqual(order1.order_number, f"USM{yy}1")
+
+        self._fill_cart()
+        order2 = checkout(customer=self.customer, address=self.address,
+                          payment_method=PaymentMethod.COD)
+        self.assertEqual(order2.order_number, f"USM{yy}2")
+
+    def test_order_numbers_increment_past_nine_numerically(self):
+        from django.utils import timezone
+
+        yy = timezone.localtime().strftime("%y")
+        numbers = []
+        for _ in range(11):
+            self._fill_cart(quantity=1)
+            order = checkout(customer=self.customer, address=self.address,
+                             payment_method=PaymentMethod.COD)
+            numbers.append(order.order_number)
+        self.assertEqual(
+            numbers,
+            [f"USM{yy}{seq}" for seq in range(1, 12)],
+        )
+
+    def test_legacy_ums_prefix_normalizes_to_usm(self):
+        from django.utils import timezone
+        from apps.store_settings.models import StoreSettings
+
+        yy = timezone.localtime().strftime("%y")
+        settings_obj = StoreSettings.load()
+        settings_obj.order_prefix = "UMS"
+        settings_obj.save(update_fields=["order_prefix"])
+
         self._fill_cart()
         order = checkout(customer=self.customer, address=self.address,
                          payment_method=PaymentMethod.COD)
-        self.assertTrue(order.order_number.startswith("UMS-"))
+        self.assertEqual(order.order_number, f"USM{yy}1")
+
+    def test_compact_migration_renumbers_existing_orders_and_inventory_logs(self):
+        import importlib
+        from django.apps import apps as django_apps
+        from django.utils import timezone
+        from apps.inventory.models import InventoryLog
+
+        yy = timezone.localtime().strftime("%y")
+        self._fill_cart()
+        first = checkout(customer=self.customer, address=self.address,
+                         payment_method=PaymentMethod.COD)
+        self._fill_cart()
+        second = checkout(customer=self.customer, address=self.address,
+                          payment_method=PaymentMethod.COD)
+
+        old_first = "UMS-20261207-DBAN8A"
+        old_second = "UMS-20261207-Z9Y8X7"
+        Order.objects.filter(pk=first.pk).update(order_number=old_first)
+        Order.objects.filter(pk=second.pk).update(order_number=old_second)
+        InventoryLog.objects.filter(reference=first.order_number).update(reference=old_first)
+        InventoryLog.objects.filter(reference=second.order_number).update(reference=old_second)
+
+        mig_mod = importlib.import_module("apps.orders.migrations.0005_compact_order_numbers")
+        mig_mod.renumber_orders_sequentially(django_apps, None)
+
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.order_number, f"USM{yy}1")
+        self.assertEqual(second.order_number, f"USM{yy}2")
+        self.assertTrue(InventoryLog.objects.filter(reference=f"USM{yy}1").exists())
+        self.assertTrue(InventoryLog.objects.filter(reference=f"USM{yy}2").exists())
+        self.assertFalse(InventoryLog.objects.filter(reference=old_first).exists())
 
     def test_address_is_snapshotted_not_referenced(self):
         self._fill_cart()
@@ -424,6 +493,9 @@ class CheckoutAPITests(APITestCase):
         )
 
     def test_checkout_returns_201_with_payment(self):
+        from django.utils import timezone
+
+        yy = timezone.localtime().strftime("%y")
         self._add_item()
         response = self.client.post(
             "/api/v1/orders/checkout/",
@@ -432,7 +504,12 @@ class CheckoutAPITests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertIn("payment", response.data)
-        self.assertTrue(response.data["order_number"].startswith("UMS-"))
+        self.assertEqual(response.data["order_number"], f"USM{yy}1")
+
+        # Detail endpoint resolves compact order_number directly as well.
+        detail = self.client.get(f"/api/v1/orders/{response.data['order_number']}/")
+        self.assertEqual(detail.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail.data["order_number"], f"USM{yy}1")
 
     def test_upi_checkout_is_rejected(self):
         # UPI was removed: the store is cash on delivery only, so a stray
@@ -558,3 +635,173 @@ class CheckoutAPITests(APITestCase):
         response = self.client.get(f"/api/v1/orders/{created.data['id']}/history/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+
+    def test_order_serializer_exposes_and_searches_customer_email(self):
+        self.customer.email = "shopper.usm@example.com"
+        self.customer.save(update_fields=["email"])
+        self._add_item()
+        created = self.client.post(
+            "/api/v1/orders/checkout/",
+            {"address": self.address.pk, "payment_method": "cod"},
+            format="json", **self.headers,
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.data["customer_email"], "shopper.usm@example.com")
+
+        search_res = self.client.get("/api/v1/orders/?search=shopper.usm@example.com")
+        self.assertEqual(search_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(search_res.data["count"], 1)
+        self.assertEqual(search_res.data["results"][0]["customer_email"], "shopper.usm@example.com")
+
+
+class FirstTimeLoginFreeDeliveryTests(APITestCase):
+    """End-to-end tests for free delivery when a customer logs in for the first time."""
+
+    def setUp(self):
+        from django.test import override_settings
+
+        self._override = override_settings(
+            OTP_RESEND_COOLDOWN_SECONDS=0,
+            MSG91_OTP_ENABLED=False,
+            DEBUG=True,
+            AUTH_DEV_MODE=True,
+        )
+        self._override.enable()
+        self.addCleanup(self._override.disable)
+
+        make_store(
+            minimum_order_value=Decimal("0.00"),
+            delivery_charge=Decimal("40.00"),
+            free_delivery_threshold=Decimal("5000.00"),
+            default_tax_percent=Decimal("0.00"),
+            packaging_charge=Decimal("0.00"),
+        )
+        self.product = make_product(
+            quantity=50, mrp=Decimal("100.00"), selling_price=Decimal("80.00")
+        )
+
+    def _login_with_otp(self, email: str) -> dict:
+        send_res = self.client.post(
+            "/api/customer/send-otp/",
+            {"email": email},
+            format="json",
+        )
+        self.assertEqual(send_res.status_code, status.HTTP_200_OK)
+        send_body = send_res.json().get("data", send_res.data)
+        code = send_body["dev_otp"]
+        verify_res = self.client.post(
+            "/api/customer/verify-otp/",
+            {"email": email, "code": code},
+            format="json",
+        )
+        self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+        return verify_res.json().get("data", verify_res.data)
+
+    def test_first_time_login_grants_free_delivery_on_first_order_only(self):
+        from apps.customers.models import Customer
+
+        # 1. First-time login unlocks free delivery.
+        auth_data = self._login_with_otp("firsttimer@example.com")
+        self.assertTrue(auth_data["is_new_customer"])
+        self.assertTrue(auth_data["first_order_free_delivery"])
+        self.assertTrue(auth_data["user"]["first_order_free_delivery"])
+
+        customer = Customer.objects.get(pk=auth_data["user"]["customer_id"])
+        self.assertTrue(customer.first_login_free_delivery)
+        address = make_address(customer)
+
+        # 2. Re-logging in BEFORE placing the first order keeps the benefit intact.
+        self.client.post("/api/auth/logout/")
+        relogin_data = self._login_with_otp("firsttimer@example.com")
+        self.assertFalse(relogin_data["is_new_customer"])
+        self.assertTrue(relogin_data["first_order_free_delivery"])
+
+        # 3. Subtotal (160) is well below threshold (5000), yet preview gives FREE delivery.
+        self.client.post(
+            "/api/v1/cart/items/",
+            {"product": self.product.pk, "quantity": 2},
+            format="json",
+        )
+        preview = self.client.post(
+            "/api/v1/orders/checkout/preview/", {}, format="json"
+        )
+        self.assertEqual(preview.status_code, status.HTTP_200_OK)
+        self.assertTrue(preview.data["is_free_delivery"])
+        self.assertTrue(preview.data["first_order_free_delivery"])
+        self.assertEqual(Decimal(preview.data["delivery_charge"]), Decimal("0.00"))
+        self.assertEqual(Decimal(preview.data["grand_total"]), Decimal("160.00"))
+
+        # 4. Place 1st order -> delivery_charge is 0.00 and benefit is consumed.
+        order1_res = self.client.post(
+            "/api/v1/orders/checkout/",
+            {"address": address.pk, "payment_method": "cod"},
+            format="json",
+        )
+        self.assertEqual(order1_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(order1_res.data["delivery_charge"]), Decimal("0.00"))
+        self.assertEqual(Decimal(order1_res.data["grand_total"]), Decimal("160.00"))
+        self.assertEqual(
+            order1_res.data["promotion_name"], "First-time login free delivery"
+        )
+
+        customer.refresh_from_db()
+        self.assertFalse(customer.first_login_free_delivery)
+
+        session_res = self.client.get("/api/auth/session/")
+        session_body = session_res.json().get("data", session_res.data)
+        self.assertFalse(session_body["user"]["first_order_free_delivery"])
+
+        # 5. Place 2nd order -> normal delivery charge (40.00) applies.
+        self.client.post(
+            "/api/v1/cart/items/",
+            {"product": self.product.pk, "quantity": 2},
+            format="json",
+        )
+        preview2 = self.client.post(
+            "/api/v1/orders/checkout/preview/", {}, format="json"
+        )
+        self.assertFalse(preview2.data["is_free_delivery"])
+        self.assertFalse(preview2.data["first_order_free_delivery"])
+        self.assertEqual(Decimal(preview2.data["delivery_charge"]), Decimal("40.00"))
+
+        order2_res = self.client.post(
+            "/api/v1/orders/checkout/",
+            {"address": address.pk, "payment_method": "cod"},
+            format="json",
+        )
+        self.assertEqual(order2_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(order2_res.data["delivery_charge"]), Decimal("40.00"))
+        self.assertEqual(Decimal(order2_res.data["grand_total"]), Decimal("200.00"))
+
+    def test_cancelling_first_order_restores_first_login_free_delivery(self):
+        from apps.customers.models import Customer
+
+        auth_data = self._login_with_otp("cancelrestore@example.com")
+        customer = Customer.objects.get(pk=auth_data["user"]["customer_id"])
+        address = make_address(customer)
+
+        self.client.post(
+            "/api/v1/cart/items/",
+            {"product": self.product.pk, "quantity": 2},
+            format="json",
+        )
+        order1_res = self.client.post(
+            "/api/v1/orders/checkout/",
+            {"address": address.pk, "payment_method": "cod"},
+            format="json",
+        )
+        self.assertEqual(order1_res.status_code, status.HTTP_201_CREATED)
+        customer.refresh_from_db()
+        self.assertFalse(customer.first_login_free_delivery)
+
+        # Cancel that first order -> free delivery benefit is restored for retry.
+        cancel_res = self.client.post(
+            f"/api/v1/orders/{order1_res.data['id']}/cancel/",
+            {"reason": "customer_request", "note": "Wrong address"},
+            format="json",
+        )
+        self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
+        customer.refresh_from_db()
+        self.assertTrue(customer.first_login_free_delivery)
+
+

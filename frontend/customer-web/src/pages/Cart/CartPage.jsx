@@ -14,7 +14,7 @@ import { formatMoney } from "../../utils/format";
 /** Cart page. All money comes from the server — this only renders it. */
 export default function CartPage() {
   const { cart, items, loading, error, setQuantity, remove, clear, refresh } = useCart();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { settings } = useStore();
   const navigate = useNavigate();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -148,6 +148,8 @@ export default function CartPage() {
             <FreeDeliveryBar
               subtotal={Number(cart.subtotal)}
               threshold={Number(settings?.free_delivery_threshold ?? 499)}
+              firstOrderFree={Boolean(user?.first_order_free_delivery)}
+              isAuthenticated={isAuthenticated}
             />
 
             <p className="mt-2 text-[11px] text-slate-500">
@@ -180,7 +182,7 @@ export default function CartPage() {
             <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
               {isAuthenticated
                 ? "You pay cash when the order arrives."
-                : "You'll sign in with your mobile number — no password needed."}
+                : "Sign in with your email OTP — first-time login gets FREE delivery!"}
             </p>
 
             <Link to="/products" className="mt-3 block text-center text-sm font-semibold text-brand-700 hover:underline">
@@ -219,10 +221,19 @@ export default function CartPage() {
  * How much more to spend for free delivery. Shows nothing when the threshold is
  * unknown or already met, so it never nags a customer who already qualifies.
  */
-function FreeDeliveryBar({ subtotal, threshold }) {
+function FreeDeliveryBar({ subtotal, threshold, firstOrderFree = false, isAuthenticated = false }) {
+  if (subtotal <= 0) return null;
+
+  if (firstOrderFree) {
+    return (
+      <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] font-semibold text-emerald-800">
+        First-time login offer: FREE delivery on your first order!
+      </div>
+    );
+  }
+
   if (!threshold || Number.isNaN(threshold)) return null;
   const remaining = threshold - subtotal;
-  if (subtotal <= 0) return null;
 
   if (remaining <= 0) {
     return (
@@ -248,6 +259,11 @@ function FreeDeliveryBar({ subtotal, threshold }) {
       >
         <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${pct}%` }} />
       </div>
+      {!isAuthenticated ? (
+        <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
+          First time signing in? Get FREE delivery on your first order.
+        </p>
+      ) : null}
     </div>
   );
 }

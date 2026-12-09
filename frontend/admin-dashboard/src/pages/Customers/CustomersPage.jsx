@@ -71,11 +71,15 @@ export default function CustomersPage() {
       render: (r) => (
         <div className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-[11px] font-bold text-brand-700">
-            {initials(r.full_name)}
+            {initials(r.full_name || r.email || "C")}
           </span>
           <div className="min-w-0">
-            <Link to={`/customers/${r.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.full_name}</Link>
-            <p className="truncate text-[11px] text-slate-500">{r.mobile_number}{r.email ? ` · ${r.email}` : ""}</p>
+            <Link to={`/customers/${r.id}`} className="font-semibold text-slate-900 hover:text-brand-700">
+              {r.full_name || r.email || "Customer"}
+            </Link>
+            <p className="truncate text-[11px] text-slate-500">
+              {[r.email, r.mobile_number].filter(Boolean).join(" · ") || "—"}
+            </p>
           </div>
         </div>
       ),
@@ -152,10 +156,10 @@ export default function CustomersPage() {
       <TableToolbar
         search={list.searchInput}
         onSearchChange={list.setSearch}
-        searchPlaceholder="Name, mobile or email…"
+        searchPlaceholder="Name, email or mobile…"
         onRefresh={list.reload}
         refreshing={list.loading}
-        onExport={() => downloadCsv("customers.csv", list.rows, ["id", "full_name", "mobile_number", "email", "status", "order_count", "created_at"])}
+        onExport={() => downloadCsv("customers.csv", list.rows, ["id", "full_name", "email", "mobile_number", "status", "order_count", "created_at"])}
         filters={
           <Select aria-label="Filter by status" value={list.filters.status || ""} onChange={(e) => list.setFilter("status", e.target.value)}
             options={[{ value: "", label: "Any status" }, ...CUSTOMER_STATUSES]} containerClassName="w-40" className="h-9" />
@@ -210,9 +214,10 @@ function CustomerForm({ customer, onSaved, onCancel }) {
     resolver: zodResolver(customerSchema),
     defaultValues: {
       full_name: customer?.full_name || "",
-      mobile_number: customer?.mobile_number || "",
       email: customer?.email || "",
+      mobile_number: customer?.mobile_number || "",
       status: customer?.status || "active",
+      is_email_verified: customer?.is_email_verified || false,
       is_mobile_verified: customer?.is_mobile_verified || false,
       notes: customer?.notes || "",
     },
@@ -222,6 +227,7 @@ function CustomerForm({ customer, onSaved, onCancel }) {
     setSaving(true);
     try {
       const payload = cleanPayload(values);
+      if (!values.mobile_number?.trim()) payload.mobile_number = null;
       const saved = isEdit
         ? await customerService.update(customer.id, payload)
         : await customerService.create(payload);
@@ -238,13 +244,19 @@ function CustomerForm({ customer, onSaved, onCancel }) {
   return (
     <form onSubmit={handleSubmit(submit)} className="space-y-3" noValidate>
       <Input label="Full name" required {...register("full_name")} error={errors.full_name?.message} />
-      <Input label="Mobile number" required inputMode="numeric" {...register("mobile_number")} error={errors.mobile_number?.message} />
-      <Input label="Email" type="email" {...register("email")} error={errors.email?.message} />
+      <Input label="Email (Primary login)" required type="email" {...register("email")} error={errors.email?.message} />
+      <Input label="Mobile number (Contact detail)" inputMode="numeric" {...register("mobile_number")} error={errors.mobile_number?.message} />
       <Select label="Status" options={CUSTOMER_STATUSES} {...register("status")} error={errors.status?.message} />
-      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-        <input type="checkbox" {...register("is_mobile_verified")} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-        Mobile number verified
-      </label>
+      <div className="flex flex-wrap gap-4">
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" {...register("is_email_verified")} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          Email verified
+        </label>
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" {...register("is_mobile_verified")} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          Mobile number verified
+        </label>
+      </div>
       <div>
         <label htmlFor="customer-notes" className="mb-1 block text-xs font-semibold text-slate-600">Internal notes</label>
         <textarea id="customer-notes" rows={3} {...register("notes")}

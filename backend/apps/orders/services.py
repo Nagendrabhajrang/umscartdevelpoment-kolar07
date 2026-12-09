@@ -73,7 +73,11 @@ def checkout(*, customer, address, payment_method: str,
     See the module docstring for the transactional contract.
     """
     from apps.cart.models import Cart, CartStatus
-    from apps.cart.services import build_cart_summary
+    from apps.cart.services import (
+        FIRST_LOGIN_FREE_DELIVERY_NAME,
+        build_cart_summary,
+    )
+    from apps.customers.models import Customer
     from apps.inventory.services import lock_stocks_for_update
     from apps.payments.services import create_payment_for_order
     from apps.promotions import services as promotion_services
@@ -169,7 +173,10 @@ def checkout(*, customer, address, payment_method: str,
             status_code=403,
         )
 
-    # 3. Snapshot the price breakdown before touching stock.
+    # 3. Lock the customer row so concurrent checkouts cannot double-spend the
+    #    first-time login free delivery benefit, then snapshot the price breakdown.
+    locked_customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    cart.customer = locked_customer
     summary = build_cart_summary(cart)
     subtotal = Decimal(summary["subtotal"])
     if subtotal < round_money(settings_obj.minimum_order_value):
@@ -218,6 +225,11 @@ def checkout(*, customer, address, payment_method: str,
         )
 
     # 5. Create the order with snapshotted money and address values.
+    first_login_free_used = bool(summary.get("first_order_free_delivery"))
+    promo_name = (summary["applied_promotion"] or {}).get("promotion_name") or ""
+    if not promo_name and first_login_free_used:
+        promo_name = FIRST_LOGIN_FREE_DELIVERY_NAME
+
     order = Order(
         customer=customer,
         address=address,
@@ -244,7 +256,7 @@ def checkout(*, customer, address, payment_method: str,
         product_savings=Decimal(summary["product_savings"]),
         discount_amount=Decimal(summary["discount_amount"]),
         coupon_code=(summary["coupon_code"] or ""),
-        promotion_name=(summary["applied_promotion"] or {}).get("promotion_name") or "",
+        promotion_name=promo_name,
         delivery_charge=Decimal(summary["delivery_charge"]),
         packaging_charge=Decimal(summary["packaging_charge"]),
         tax_amount=Decimal(summary["tax_amount"]),
@@ -256,6 +268,11 @@ def checkout(*, customer, address, payment_method: str,
         delivery_eta_minutes=settings_obj.delivery_eta_minutes,
     )
     order.save()
+
+    if locked_customer.first_login_free_delivery:
+        locked_customer.first_login_free_delivery = False
+        locked_customer.save(update_fields=["first_login_free_delivery", "updated_at"])
+        customer.first_login_free_delivery = False
 
     # 6. Create immutable order items.
     order_items = [
@@ -425,6 +442,20 @@ def update_order_status(order: Order, new_status: str, *, note: str = "",
         redemption = CouponRedemption.objects.filter(order=locked).first()
         if redemption:
             release_redemption(redemption)
+        from apps.cart.services import FIRST_LOGIN_FREE_DELIVERY_NAME
+        from apps.customers.models import Customer
+
+        if locked.promotion_name == FIRST_LOGIN_FREE_DELIVERY_NAME:
+            has_other_orders = (
+                Order.objects.filter(customer_id=locked.customer_id)
+                .exclude(pk=locked.pk)
+                .exclude(status=OrderStatus.CANCELLED)
+                .exists()
+            )
+            if not has_other_orders:
+                Customer.objects.filter(pk=locked.customer_id).update(
+                    first_login_free_delivery=True
+                )
         mark_order_cancelled(locked)
 
     if new_status == OrderStatus.RETURNED and restore_inventory:

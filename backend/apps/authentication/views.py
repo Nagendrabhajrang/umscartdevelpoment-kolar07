@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import UserRole
 from apps.authentication import serializers as s
 from apps.authentication.permissions import IsAdminRole, IsCustomerRole
-from apps.authentication.services import auth_service, session_service
+from apps.authentication.services import auth_service, msg91_service, session_service
 from apps.authentication.services import otp_service
 from common.exceptions import BusinessRuleError, ValidationError
 
@@ -87,7 +87,9 @@ class AdminVerifyMFAView(APIView):
         serializer = s.OTPCodeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = auth_service.admin_verify_mfa(
-            code=serializer.validated_data["code"], request=request
+            code=serializer.validated_data.get("code"),
+            msg91_access_token=serializer.validated_data.get("msg91_access_token"),
+            request=request,
         )
         data = session_service.attach_session_token(data, request)
         return _clear_legacy_refresh_cookie(_ok(data))
@@ -117,7 +119,8 @@ class AdminVerifyResetOTPView(APIView):
         return _ok(
             auth_service.admin_verify_reset_otp(
                 email=serializer.validated_data["email"],
-                code=serializer.validated_data["code"],
+                code=serializer.validated_data.get("code"),
+                msg91_access_token=serializer.validated_data.get("msg91_access_token"),
                 request=request,
             )
         )
@@ -154,7 +157,8 @@ class AdminChangePasswordView(APIView):
         data = auth_service.admin_change_password(
             user=request.user,
             current_password=serializer.validated_data["current_password"],
-            code=serializer.validated_data["code"],
+            code=serializer.validated_data.get("code"),
+            msg91_access_token=serializer.validated_data.get("msg91_access_token"),
             new_password=serializer.validated_data["new_password"],
             request=request,
         )
@@ -168,13 +172,13 @@ class CustomerSendOTPView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
-    @extend_schema(request=s.MobileSerializer, responses={200: dict})
+    @extend_schema(request=s.CustomerEmailOTPSerializer, responses={200: dict})
     def post(self, request):
-        serializer = s.MobileSerializer(data=request.data)
+        serializer = s.CustomerEmailOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return _ok(
             auth_service.customer_send_otp(
-                mobile_number=serializer.validated_data["mobile_number"], request=request
+                email=serializer.validated_data["email"], request=request
             )
         )
 
@@ -183,18 +187,19 @@ class CustomerResendOTPView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(request=s.CustomerEmailOTPSerializer, responses={200: dict})
     def post(self, request):
-        serializer = s.MobileSerializer(data=request.data)
+        serializer = s.CustomerEmailOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         return _ok(
             auth_service.customer_resend_otp(
-                mobile_number=serializer.validated_data["mobile_number"], request=request
+                email=serializer.validated_data["email"], request=request
             )
         )
 
 
 class CustomerVerifyOTPView(APIView):
-    """Verify the SMS code; registers the account on first success."""
+    """Verify the Email OTP code; registers the account on first success."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -204,8 +209,9 @@ class CustomerVerifyOTPView(APIView):
         serializer = s.CustomerVerifyOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         payload = auth_service.customer_verify_otp(
-            mobile_number=serializer.validated_data["mobile_number"],
-            code=serializer.validated_data["code"],
+            email=serializer.validated_data["email"],
+            code=serializer.validated_data.get("code"),
+            msg91_access_token=serializer.validated_data.get("msg91_access_token"),
             request=request,
         )
         # The Django session cookie is already on the response: login() sets it.
@@ -259,23 +265,118 @@ class CustomerProfileView(APIView):
             customer.full_name = name
             customer_fields.append("full_name")
 
-        if "email" in serializer.validated_data:
-            email = serializer.validated_data["email"] or None
-            customer.email = email
-            customer_fields.append("email")
-            user.email = email
-            user_fields.append("email")
-            # Changing the address invalidates a previous verification.
-            if user.is_email_verified:
-                user.is_email_verified = False
-                user_fields.append("is_email_verified")
+        if "mobile_number" in serializer.validated_data:
+            from apps.accounts.models import User
+            from apps.customers.models import Customer
+            from common.exceptions import ConflictError
+
+            mobile = serializer.validated_data["mobile_number"]
+            if mobile:
+                clash = (
+                    Customer.all_objects.filter(mobile_number=mobile)
+                    .exclude(pk=customer.pk)
+                    .exists()
+                    or User.objects.filter(mobile_number=mobile)
+                    .exclude(pk=user.pk)
+                    .exists()
+                )
+                if clash:
+                    raise ConflictError(
+                        message="Another account already uses this mobile number.",
+                        code="duplicate_mobile_number",
+                        details={"mobile_number": mobile},
+                    )
+            if customer.mobile_number != mobile:
+                customer.mobile_number = mobile
+                customer.is_mobile_verified = False
+                customer_fields.extend(["mobile_number", "is_mobile_verified"])
+            if user.mobile_number != mobile:
+                user.mobile_number = mobile
+                user.is_mobile_verified = False
+                user_fields.extend(["mobile_number", "is_mobile_verified"])
 
         if customer_fields:
-            customer.save(update_fields=customer_fields)
+            customer.save(update_fields=[*customer_fields, "updated_at"])
         if user_fields:
             user.save(update_fields=user_fields)
 
         return _ok(auth_service._user_payload(user))
+
+
+class CustomerEmailChangeSendOldOTPView(APIView):
+    """Authenticated customer email change — Step 1: send OTP to current email."""
+
+    permission_classes = [IsAuthenticated, IsCustomerRole]
+
+    @extend_schema(request=s.CustomerEmailChangeOldRequestSerializer, responses={200: dict})
+    def post(self, request):
+        serializer = s.CustomerEmailChangeOldRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _ok(
+            auth_service.customer_email_change_send_old_otp(
+                user=request.user,
+                old_email=serializer.validated_data["old_email"],
+                request=request,
+            )
+        )
+
+
+class CustomerEmailChangeVerifyOldOTPView(APIView):
+    """Authenticated customer email change — Step 2: verify current email OTP."""
+
+    permission_classes = [IsAuthenticated, IsCustomerRole]
+
+    @extend_schema(request=s.CustomerEmailChangeOldVerifySerializer, responses={200: dict})
+    def post(self, request):
+        serializer = s.CustomerEmailChangeOldVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _ok(
+            auth_service.customer_email_change_verify_old_otp(
+                user=request.user,
+                old_email=serializer.validated_data["old_email"],
+                code=serializer.validated_data.get("code"),
+                msg91_access_token=serializer.validated_data.get("msg91_access_token"),
+            )
+        )
+
+
+class CustomerEmailChangeSendNewOTPView(APIView):
+    """Authenticated customer email change — Step 3: send OTP to new email."""
+
+    permission_classes = [IsAuthenticated, IsCustomerRole]
+
+    @extend_schema(request=s.CustomerEmailChangeNewRequestSerializer, responses={200: dict})
+    def post(self, request):
+        serializer = s.CustomerEmailChangeNewRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _ok(
+            auth_service.customer_email_change_send_new_otp(
+                user=request.user,
+                change_token=serializer.validated_data["change_token"],
+                new_email=serializer.validated_data["new_email"],
+                request=request,
+            )
+        )
+
+
+class CustomerEmailChangeVerifyNewOTPView(APIView):
+    """Authenticated customer email change — Step 4: verify new email OTP & replace email."""
+
+    permission_classes = [IsAuthenticated, IsCustomerRole]
+
+    @extend_schema(request=s.CustomerEmailChangeNewVerifySerializer, responses={200: dict})
+    def post(self, request):
+        serializer = s.CustomerEmailChangeNewVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return _ok(
+            auth_service.customer_email_change_verify_new_otp(
+                user=request.user,
+                change_token=serializer.validated_data["change_token"],
+                new_email=serializer.validated_data["new_email"],
+                code=serializer.validated_data.get("code"),
+                msg91_access_token=serializer.validated_data.get("msg91_access_token"),
+            )
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -414,3 +515,13 @@ class CSRFView(APIView):
             path="/",
         )
         return response
+
+
+class OTPWidgetConfigView(APIView):
+    """Browser-safe MSG91 OTP Widget configuration for storefront and admin web."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return _ok(msg91_service.widget_public_config())

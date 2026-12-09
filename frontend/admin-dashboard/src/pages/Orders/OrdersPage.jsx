@@ -116,8 +116,13 @@ export default function OrdersPage() {
       sortable: true,
       render: (r) => (
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-slate-800">{r.customer_name}</p>
-          <p className="text-[11px] text-slate-500">{r.customer_mobile || "—"}</p>
+          <p className="text-xs font-semibold text-slate-800">{r.customer_name || "Customer"}</p>
+          <p className="text-[11px] text-slate-500">
+            {r.customer_email || r.customer_mobile || "—"}
+          </p>
+          {r.customer_email && r.customer_mobile ? (
+            <p className="text-[10px] text-slate-400">{r.customer_mobile}</p>
+          ) : null}
         </div>
       ),
     },
@@ -260,10 +265,10 @@ export default function OrdersPage() {
       <TableToolbar
         search={list.searchInput}
         onSearchChange={list.setSearch}
-        searchPlaceholder="Order number, customer, phone…"
+        searchPlaceholder="Order number, customer, email, phone…"
         onRefresh={() => { list.reload(); loadCounts(); }}
         refreshing={list.loading || countsLoading}
-        onExport={() => downloadCsv("orders.csv", list.rows, ["order_number", "customer_name", "status", "payment_method", "payment_status", "grand_total", "created_at"])}
+        onExport={() => downloadCsv("orders.csv", list.rows, ["order_number", "customer_name", "customer_email", "customer_mobile", "status", "payment_method", "payment_status", "grand_total", "created_at"])}
         filters={
           <>
             <Select

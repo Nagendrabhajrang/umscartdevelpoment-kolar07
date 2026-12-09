@@ -295,40 +295,87 @@ async function request(
 /* ------------------------------------------------------------------ */
 
 export const authService = {
-  /** Step 1: ask for an SMS code. No account is created yet. */
-  sendOtp: (mobileNumber) =>
-    request("/customer/send-otp/", { body: { mobile_number: mobileNumber } }),
+  /** Public MSG91 OTP widget config (widgetId + tokenAuth, never authkey). */
+  otpWidgetConfig: () =>
+    request("/auth/otp-widget/config/", { method: "GET", csrf: false }),
+
+  /** Step 1: ask for an Email OTP code. */
+  sendOtp: (email) =>
+    request("/customer/send-otp/", {
+      body: { email: String(email || "").trim().toLowerCase() },
+    }),
 
   /**
-   * Step 2: exchange the code for a **session**.
+   * Step 2: exchange the code (or verified MSG91 widget access token) for a **session**.
    *
    * The server logs the customer in and sets the HttpOnly session cookie on this
    * response. Nothing token-shaped comes back - only the user and whether the
    * account was just created.
-   *
-   * Round 27 behaviour is preserved: this call is where a guest basket becomes
-   * the customer's basket, inside the same request that opens the session.
    */
-  verifyOtp: async (mobileNumber, code, guestKey) => {
+  verifyOtp: async (email, code, guestKey, msg91AccessToken = null) => {
     // Django cycles the session key when it logs a user in, so clear whatever we
     // held before the call - the new key (if any) is the only valid one.
     clearSessionToken();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const payload = msg91AccessToken
+      ? { email: cleanEmail, msg91_access_token: msg91AccessToken }
+      : { email: cleanEmail, code };
     const data = await request("/customer/verify-otp/", {
-      body: { mobile_number: mobileNumber, code },
+      body: payload,
       headers: guestKey ? { "X-Guest-Cart": guestKey } : undefined,
     });
     if (data?.session_token) storeSessionToken(data.session_token);
     return data;
   },
 
-  resendOtp: (mobileNumber) =>
-    request("/customer/resend-otp/", { body: { mobile_number: mobileNumber } }),
+  resendOtp: (email) =>
+    request("/customer/resend-otp/", {
+      body: { email: String(email || "").trim().toLowerCase() },
+    }),
 
   /** Current account. Throws 401 only when the server confirms no session. */
   profile: () => request("/customer/profile/", { method: "GET", csrf: false }),
 
   updateProfile: (patch) =>
     request("/customer/profile/", { method: "PATCH", body: patch }),
+
+  /** Authenticated 4-step email change flow (old email -> old OTP -> new email -> new OTP). */
+  emailChangeSendOldOtp: (oldEmail) =>
+    request("/customer/email-change/send-old-otp/", {
+      body: { old_email: String(oldEmail || "").trim().toLowerCase() },
+    }),
+
+  emailChangeVerifyOldOtp: (oldEmail, code, msg91AccessToken = null) => {
+    const cleanEmail = String(oldEmail || "").trim().toLowerCase();
+    const body = msg91AccessToken
+      ? { old_email: cleanEmail, msg91_access_token: msg91AccessToken }
+      : { old_email: cleanEmail, code: String(code || "").trim() };
+    return request("/customer/email-change/verify-old-otp/", { body });
+  },
+
+  emailChangeSendNewOtp: (changeToken, newEmail) =>
+    request("/customer/email-change/send-new-otp/", {
+      body: {
+        change_token: changeToken,
+        new_email: String(newEmail || "").trim().toLowerCase(),
+      },
+    }),
+
+  emailChangeVerifyNewOtp: (changeToken, newEmail, code, msg91AccessToken = null) => {
+    const cleanEmail = String(newEmail || "").trim().toLowerCase();
+    const body = msg91AccessToken
+      ? {
+          change_token: changeToken,
+          new_email: cleanEmail,
+          msg91_access_token: msg91AccessToken,
+        }
+      : {
+          change_token: changeToken,
+          new_email: cleanEmail,
+          code: String(code || "").trim(),
+        };
+    return request("/customer/email-change/verify-new-otp/", { body });
+  },
 
   /**
    * What a page load asks: "is this browser still signed in?"

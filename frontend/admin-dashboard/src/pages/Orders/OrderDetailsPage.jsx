@@ -318,8 +318,11 @@ export default function OrderDetailsPage() {
 
           <section className="card p-4">
             <h2 className="mb-2 text-sm font-bold text-slate-900">Customer</h2>
-            <p className="text-sm font-semibold text-slate-900">{order.customer_name}</p>
-            <p className="text-xs text-slate-500">{order.customer_mobile}</p>
+            <p className="text-sm font-semibold text-slate-900">{order.customer_name || "Customer"}</p>
+            <p className="text-xs text-slate-600">{order.customer_email || "—"}</p>
+            {order.customer_mobile ? (
+              <p className="mt-0.5 text-xs text-slate-500">{order.customer_mobile}</p>
+            ) : null}
             <Link to={`/customers/${order.customer}`} className="mt-2 inline-block text-xs font-semibold text-brand-700 hover:underline">
               View customer profile →
             </Link>

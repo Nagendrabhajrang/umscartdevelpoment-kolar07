@@ -29,7 +29,7 @@ class StoreSettingsModelTests(TestCase):
 
     def test_load_creates_defaults(self):
         settings_obj = StoreSettings.load()
-        self.assertEqual(settings_obj.store_name, "UMS Mart")
+        self.assertEqual(settings_obj.store_name, "USM Mart")
         self.assertEqual(settings_obj.currency_code, "INR")
 
     def test_defaults_are_sane(self):
@@ -153,7 +153,7 @@ class StoreSettingsAPITests(APITestCase):
         make_store()
         response = self.client.get("/api/v1/store-settings/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["store_name"], "UMS Mart")
+        self.assertEqual(response.data["store_name"], "USM Mart")
 
     def test_patch_settings(self):
         make_store()

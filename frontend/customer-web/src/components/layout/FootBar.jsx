@@ -95,7 +95,7 @@ export default function FootBar() {
 
         <div className="mt-8 flex flex-col gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {year} {settings?.store_name || "UMS Mart"}. Demo store — no real orders are fulfilled.
+            © {year} {settings?.store_name || "USM Mart"}. Demo store — no real orders are fulfilled.
           </p>
           <p>Prices in {settings?.currency_code || "INR"} · UPI and cash on delivery</p>
         </div>

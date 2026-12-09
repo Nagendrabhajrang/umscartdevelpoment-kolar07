@@ -157,17 +157,17 @@ export function AuthProvider({ children }) {
   }, [revalidate]);
 
   const sendOtp = useCallback(
-    (mobileNumber) => authService.sendOtp(mobileNumber),
+    (email) => authService.sendOtp(email),
     [],
   );
 
   const resendOtp = useCallback(
-    (mobileNumber) => authService.resendOtp(mobileNumber),
+    (email) => authService.resendOtp(email),
     [],
   );
 
   /**
-   * Exchange the SMS code for a session.
+   * Exchange the Email OTP code for a session.
    *
    * The response sets the HttpOnly session cookie. There is no token to store -
    * only the user summary the header needs.
@@ -175,8 +175,13 @@ export function AuthProvider({ children }) {
    * Round 27 behaviour preserved: the guest basket key rides along so the server
    * folds the anonymous cart into this account inside the same request.
    */
-  const verifyOtp = useCallback(async (mobileNumber, code) => {
-    const data = await authService.verifyOtp(mobileNumber, code, getGuestKey());
+  const verifyOtp = useCallback(async (email, code, options = {}) => {
+    const data = await authService.verifyOtp(
+      email,
+      code,
+      getGuestKey(),
+      options?.msg91AccessToken || null,
+    );
 
     /*
      * Round 32: the code being accepted is NOT proof that a session exists.
@@ -255,6 +260,7 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       sessionLost,
       sessionExpired: sessionLost,
+      email: user?.email ?? null,
       mobileNumber: user?.mobile_number ?? null,
       displayName: user?.display_name ?? null,
       sendOtp,

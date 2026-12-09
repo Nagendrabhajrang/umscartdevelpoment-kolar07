@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import Logo from "../common/Logo";
 import SearchBar from "../common/SearchBar";
+import LetterAvatar from "../common/LetterAvatar";
 import { useCart } from "../../context/CartContext";
 import { useAuth } from "../../context/AuthContext";
 import { useCustomer } from "../../context/CustomerContext";
 import { useWishlist } from "../../context/WishlistContext";
 import { useStore } from "../../context/StoreContext";
-import { initials } from "../../utils/format";
+import { resolvePersonName } from "../../utils/format";
 
 /**
  * Sticky header.
@@ -22,7 +23,7 @@ import { initials } from "../../utils/format";
 export default function NavBar() {
   const { itemCount } = useCart();
   const { count: wishCount } = useWishlist();
-  const { isAuthenticated, displayName, mobileNumber, signOut } = useAuth();
+  const { isAuthenticated, displayName, email, mobileNumber, signOut } = useAuth();
   const { profile } = useCustomer();
   const { settings } = useStore();
   const navigate = useNavigate();
@@ -30,14 +31,13 @@ export default function NavBar() {
   const [accountOpen, setAccountOpen] = useState(false);
 
   /*
-   * The button shows the customer's first name once we know it. A brand-new
-   * account has only a verified mobile, and a wrapped 13-character number looks
-   * broken in a 96px slot, so that case reads "My account" - the full number is
-   * in the dropdown either way.
+   * Show the customer's name + first-letter PNG avatar instead of "My account".
+   * Falls back to a clean capitalised name from their email when full_name is not set yet.
    */
-  const rawName = profile?.full_name || displayName || "";
-  const name = /^[+]?\d[\d\s-]*$/.test(rawName.trim()) ? "" : rawName.trim();
-  const accountLabel = name ? name.split(" ")[0] : "My account";
+  const primaryEmail = profile?.email || email || "";
+  const personName = resolvePersonName(profile?.full_name || displayName || "", primaryEmail);
+  const accountLabel = personName;
+  const primaryIdentity = primaryEmail || mobileNumber || "Signed in";
 
   const handleSignOut = async () => {
     setAccountOpen(false);
@@ -90,7 +90,7 @@ export default function NavBar() {
             <path d="M2 3h2.2l2.3 12h11.2l2.3-8H6" strokeLinecap="round" strokeLinejoin="round" />
           </IconLink>
 
-          {/* Account: Login for a guest, My Account once signed in. */}
+          {/* Account: Login for a guest, Person avatar + name once signed in. */}
           <div className="relative ml-1 shrink-0">
             {isAuthenticated ? (
               <>
@@ -99,12 +99,15 @@ export default function NavBar() {
                   onClick={() => setAccountOpen((v) => !v)}
                   aria-expanded={accountOpen}
                   aria-haspopup="menu"
-                  className="flex h-9 items-center gap-1.5 rounded-full bg-slate-100 pl-1 pr-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-200"
+                  className="flex h-9 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 pl-1 pr-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-100"
                 >
-                  <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-                    {initials(name || mobileNumber || "U")}
-                  </span>
-                  <span className="hidden max-w-24 truncate sm:inline">{accountLabel}</span>
+                  <LetterAvatar
+                    name={personName}
+                    email={primaryEmail}
+                    size={28}
+                    rounded="rounded-full"
+                  />
+                  <span className="max-w-28 truncate">{accountLabel}</span>
                 </button>
 
                 {accountOpen ? (
@@ -118,11 +121,29 @@ export default function NavBar() {
                     />
                     <div
                       role="menu"
-                      className="absolute right-0 top-11 z-20 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+                      className="absolute right-0 top-11 z-20 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
                     >
-                      <p className="truncate px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                        {mobileNumber || "Signed in"}
-                      </p>
+                      <Link
+                        to="/profile"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex items-center gap-2.5 border-b border-slate-100 px-3 py-2.5 hover:bg-slate-50"
+                      >
+                        <LetterAvatar
+                          name={personName}
+                          email={primaryEmail}
+                          size={36}
+                          rounded="rounded-full"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-slate-900">
+                            {personName}
+                          </p>
+                          <p className="truncate text-[11px] font-medium text-slate-500">
+                            {primaryIdentity}
+                          </p>
+                        </div>
+                      </Link>
                       <Link to="/profile" role="menuitem" onClick={() => setAccountOpen(false)}
                         className="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
                         My profile

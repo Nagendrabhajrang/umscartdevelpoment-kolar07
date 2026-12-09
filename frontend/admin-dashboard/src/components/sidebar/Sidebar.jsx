@@ -137,7 +137,7 @@ export default function Sidebar({ open, onClose }) {
             <Store className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold text-slate-900">{settings?.store_name || "UMS Mart"}</p>
+            <p className="truncate text-sm font-extrabold text-slate-900">{settings?.store_name || "USM Mart"}</p>
             <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Admin console</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close navigation" className="rounded p-1 text-slate-400 hover:bg-slate-100 lg:hidden">

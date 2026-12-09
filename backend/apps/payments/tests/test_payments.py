@@ -282,8 +282,8 @@ class UpiPaymentTests(TestCase):
             delivery_charge=Decimal("0.00"),
             free_delivery_threshold=Decimal("0.00"),
             upi_enabled=True,
-            upi_id="umsmart@okhdfcbank",
-            upi_payee_name="UMS Mart",
+            upi_id="usmmart@okhdfcbank",
+            upi_payee_name="USM Mart",
         )
         self.customer = make_customer()
         self.address = make_address(self.customer)
@@ -326,8 +326,8 @@ class UpiPaymentTests(TestCase):
     def test_upi_details_carry_the_store_qr_and_amount(self):
         order = self._make_upi_order()
         details = get_upi_details(Payment.objects.get(order=order))
-        self.assertEqual(details["upi_id"], "umsmart@okhdfcbank")
-        self.assertEqual(details["upi_payee_name"], "UMS Mart")
+        self.assertEqual(details["upi_id"], "usmmart@okhdfcbank")
+        self.assertEqual(details["upi_payee_name"], "USM Mart")
         self.assertEqual(details["amount"], str(order.grand_total))
         self.assertEqual(details["order_number"], order.order_number)
         self.assertTrue(details["can_submit"])
@@ -417,3 +417,18 @@ class UpiPaymentTests(TestCase):
             [p.order_id for p in queue], [upi_order.id],
             "the queue should hold exactly the UPI payment",
         )
+
+    def test_payment_serializer_exposes_and_searches_customer_email(self):
+        from apps.payments.selectors import list_payments
+        from apps.payments.serializers import PaymentSerializer
+
+        self.customer.email = "upi.buyer@example.com"
+        self.customer.save(update_fields=["email"])
+        order = self._make_upi_order()
+        payment = Payment.objects.get(order=order)
+        data = PaymentSerializer(payment).data
+        self.assertEqual(data["customer_email"], "upi.buyer@example.com")
+
+        matched = list(list_payments({"search": "upi.buyer@example.com"}))
+        self.assertEqual([p.id for p in matched], [payment.id])
+

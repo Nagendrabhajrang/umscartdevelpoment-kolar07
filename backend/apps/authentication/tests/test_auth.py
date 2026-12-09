@@ -29,6 +29,7 @@ from apps.authentication.models import (
 
 ADMIN_PASSWORD = "UMSMart@Admin2026"
 ADMIN_EMAIL = "nagendrajoe@gmail.com"
+CUSTOMER_EMAIL = "shopper@example.com"
 CUSTOMER_MOBILE = "9876543210"
 
 
@@ -69,15 +70,15 @@ class AuthTestCase(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         return response.data
 
-    def customer_login(self, mobile=CUSTOMER_MOBILE):
+    def customer_login(self, email=CUSTOMER_EMAIL):
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": mobile}, format="json"
+            "/api/customer/send-otp/", {"email": email}, format="json"
         )
         self.assertEqual(response.status_code, 200, response.data)
         code = response.data["dev_otp"]
         return self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": mobile, "code": code},
+            {"email": email, "code": code},
             format="json",
         )
 
@@ -300,14 +301,14 @@ class AdminPasswordTests(AuthTestCase):
 # Customer login
 # ---------------------------------------------------------------------------
 class CustomerLoginTests(AuthTestCase):
-    def test_8_customer_receives_mobile_otp(self):
+    def test_8_customer_receives_email_otp(self):
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         self.assertEqual(response.status_code, 200)
         record = OTPVerification.objects.filter(purpose=OTPPurpose.LOGIN).first()
         self.assertIsNotNone(record)
-        self.assertEqual(record.delivery_channel, "SMS")
+        self.assertEqual(record.delivery_channel, "EMAIL")
 
     def test_9_customer_login_with_valid_otp(self):
         response = self.customer_login()
@@ -325,8 +326,8 @@ class CustomerLoginTests(AuthTestCase):
         response = self.customer_login()
         self.assertTrue(response.data["is_new_customer"])
         user = User.objects.get(role=UserRole.CUSTOMER)
-        self.assertEqual(user.mobile_number, "+919876543210")
-        self.assertTrue(user.is_mobile_verified)
+        self.assertEqual(user.email, CUSTOMER_EMAIL)
+        self.assertTrue(user.is_email_verified)
         # The commerce profile is created in the same transaction.
         self.assertTrue(CustomerProfile.objects.filter(user=user).exists())
 
@@ -340,18 +341,24 @@ class CustomerLoginTests(AuthTestCase):
             User.objects.filter(role=UserRole.CUSTOMER).count(), 1
         )
 
-    def test_11b_equivalent_spellings_resolve_to_the_same_account(self):
-        self.customer_login("9876543210")
-        for spelling in ("+919876543210", "09876543210", "919876543210"):
+    def test_11b_equivalent_email_case_resolves_to_the_same_account(self):
+        self.customer_login("shopper@example.com")
+        for spelling in ("SHOPPER@EXAMPLE.COM", "  Shopper@Example.com  "):
             response = self.customer_login(spelling)
             self.assertEqual(response.status_code, 200, spelling)
             self.assertFalse(response.data["is_new_customer"], spelling)
         self.assertEqual(User.objects.filter(role=UserRole.CUSTOMER).count(), 1)
 
-    def test_invalid_mobile_number_is_rejected(self):
-        for bad in ("12345", "abcdefghij", "0123456789", "99999999999"):
+    def test_11c_admin_email_can_also_sign_in_as_customer_separately(self):
+        response = self.customer_login(ADMIN_EMAIL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["role"], "CUSTOMER")
+        self.assertEqual(response.data["user"]["email"], ADMIN_EMAIL)
+
+    def test_invalid_email_is_rejected(self):
+        for bad in ("", "not-an-email", "missing@", "@domain.com"):
             response = self.client.post(
-                "/api/customer/send-otp/", {"mobile_number": bad}, format="json"
+                "/api/customer/send-otp/", {"email": bad}, format="json"
             )
             self.assertEqual(response.status_code, 400, bad)
 
@@ -382,15 +389,15 @@ class CustomerProfileUpdateTests(AuthTestCase):
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data["display_name"], "Via Alias")
 
-    def test_profile_email_update_clears_verification(self):
+    def test_profile_mobile_number_details_can_be_saved_and_updated(self):
         response = self.customer_login()
         self.bearer()
         updated = self.client.patch(
-            "/api/customer/profile/", {"email": "shopper@example.com"}, format="json"
+            "/api/customer/profile/", {"mobile_number": "9876543210"}, format="json"
         )
         self.assertEqual(updated.status_code, 200)
-        self.assertEqual(updated.data["email"], "shopper@example.com")
-        self.assertFalse(updated.data["is_email_verified"])
+        self.assertEqual(updated.data["mobile_number"], "+919876543210")
+        self.assertEqual(updated.data["email"], CUSTOMER_EMAIL)
 
     def test_blank_name_is_rejected(self):
         """customers.Customer.full_name is NOT NULL, so a blank name is invalid."""
@@ -402,16 +409,16 @@ class CustomerProfileUpdateTests(AuthTestCase):
         self.assertEqual(rejected.status_code, 400)
         self.assertEqual(rejected.data["error"]["code"], "invalid_full_name")
 
-    def test_identity_fields_cannot_be_rewritten(self):
+    def test_primary_email_and_role_cannot_be_rewritten(self):
         response = self.customer_login()
         self.bearer()
         self.client.patch(
             "/api/customer/profile/",
-            {"mobile_number": "9999999999", "role": "ADMIN"},
+            {"email": "hijack@example.com", "role": "ADMIN"},
             format="json",
         )
         user = User.objects.get(role=UserRole.CUSTOMER)
-        self.assertEqual(user.mobile_number, "+919876543210")
+        self.assertEqual(user.email, CUSTOMER_EMAIL)
         self.assertEqual(user.role, UserRole.CUSTOMER)
 
 
@@ -421,7 +428,7 @@ class CustomerProfileUpdateTests(AuthTestCase):
 class OTPPolicyTests(AuthTestCase):
     def test_12_expired_otp_is_rejected(self):
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         code = response.data["dev_otp"]
 
@@ -431,7 +438,7 @@ class OTPPolicyTests(AuthTestCase):
 
         verify = self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code},
+            {"email": CUSTOMER_EMAIL, "code": code},
             format="json",
         )
         self.assertEqual(verify.status_code, 400)
@@ -439,17 +446,17 @@ class OTPPolicyTests(AuthTestCase):
 
     def test_13_attempt_limit_is_enforced(self):
         self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         for _ in range(5):
             self.client.post(
                 "/api/customer/verify-otp/",
-                {"mobile_number": CUSTOMER_MOBILE, "code": "000000"},
+                {"email": CUSTOMER_EMAIL, "code": "000000"},
                 format="json",
             )
         exhausted = self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": "000000"},
+            {"email": CUSTOMER_EMAIL, "code": "000000"},
             format="json",
         )
         self.assertEqual(exhausted.status_code, 400)
@@ -458,29 +465,29 @@ class OTPPolicyTests(AuthTestCase):
     @override_settings(OTP_RESEND_COOLDOWN_SECONDS=60, DEBUG=True, AUTH_DEV_MODE=True)
     def test_14_resend_cooldown_is_enforced(self):
         first = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         self.assertEqual(first.status_code, 200)
         second = self.client.post(
-            "/api/customer/resend-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/resend-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         self.assertEqual(second.status_code, 400)
         self.assertEqual(second.data["error"]["code"], "otp_resend_cooldown")
 
     def test_otp_is_single_use(self):
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         code = response.data["dev_otp"]
         first = self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code},
+            {"email": CUSTOMER_EMAIL, "code": code},
             format="json",
         )
         self.assertEqual(first.status_code, 200)
         replay = self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code},
+            {"email": CUSTOMER_EMAIL, "code": code},
             format="json",
         )
         self.assertEqual(replay.status_code, 400)
@@ -488,7 +495,7 @@ class OTPPolicyTests(AuthTestCase):
 
     def test_otp_is_stored_hashed_not_plaintext(self):
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         code = response.data["dev_otp"]
         record = OTPVerification.objects.filter(purpose=OTPPurpose.LOGIN).first()
@@ -497,15 +504,15 @@ class OTPPolicyTests(AuthTestCase):
 
     def test_requesting_a_new_code_invalidates_the_previous_one(self):
         first = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         old_code = first.data["dev_otp"]
         self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         response = self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": old_code},
+            {"email": CUSTOMER_EMAIL, "code": old_code},
             format="json",
         )
         self.assertEqual(response.status_code, 400)
@@ -641,25 +648,25 @@ class SessionTests(AuthTestCase):
     def test_17_concurrent_logins_are_allowed(self):
         """Two devices, two independent sessions, one account."""
         first = self.customer_login()
-        user = User.objects.get(mobile_number__endswith=CUSTOMER_MOBILE[-9:])
+        user = User.objects.get(role=UserRole.CUSTOMER, email=CUSTOMER_EMAIL)
 
         self.assertEqual(self.session_count(user), 1)
 
         # Second login from a separate client (a different browser).
         other = APIClient()
         code = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         # Cooldown: reuse the code we just verified is not possible, so clear it.
         from apps.authentication.models import OTPVerification
 
         OTPVerification.objects.all().delete()
         code = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         second = other.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code.data["dev_otp"]},
+            {"email": CUSTOMER_EMAIL, "code": code.data["dev_otp"]},
             format="json",
         )
         self.assertEqual(second.status_code, 200)
@@ -674,11 +681,11 @@ class SessionTests(AuthTestCase):
         customer = APIClient()
         OTPVerification = None
         response = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         self.client.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": response.data["dev_otp"]},
+            {"email": CUSTOMER_EMAIL, "code": response.data["dev_otp"]},
             format="json",
         )
         self.assertEqual(self.client.get("/api/customer/profile/").status_code, 200)
@@ -694,11 +701,11 @@ class SessionTests(AuthTestCase):
         other = APIClient()
         OTPVerification.objects.all().delete()
         code = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         other.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code.data["dev_otp"]},
+            {"email": CUSTOMER_EMAIL, "code": code.data["dev_otp"]},
             format="json",
         )
         self.assertEqual(other.get("/api/customer/profile/").status_code, 200)
@@ -732,11 +739,11 @@ class SessionTests(AuthTestCase):
         other = APIClient()
         OTPVerification.objects.all().delete()
         code = self.client.post(
-            "/api/customer/send-otp/", {"mobile_number": CUSTOMER_MOBILE}, format="json"
+            "/api/customer/send-otp/", {"email": CUSTOMER_EMAIL}, format="json"
         )
         other.post(
             "/api/customer/verify-otp/",
-            {"mobile_number": CUSTOMER_MOBILE, "code": code.data["dev_otp"]},
+            {"email": CUSTOMER_EMAIL, "code": code.data["dev_otp"]},
             format="json",
         )
 
@@ -812,3 +819,135 @@ class RoleSeparationTests(AuthTestCase):
 
         # Account-scoped endpoints refuse it with the honest answer.
         self.assertEqual(self.client.get("/api/customer/profile/").status_code, 401)
+
+
+class CustomerEmailChangeTests(AuthTestCase):
+    def test_four_step_email_change_updates_email_only_after_new_otp(self):
+        old_email = "old.shopper@example.com"
+        new_email = "new.shopper@example.com"
+        self.customer_login(email=old_email)
+
+        # Step 1: send OTP to old email
+        r1 = self.client.post(
+            "/api/customer/email-change/send-old-otp/",
+            {"old_email": old_email},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, 200, r1.data)
+        old_otp = r1.data["dev_otp"]
+
+        # Step 2: verify old email OTP -> receive signed change_token
+        r2 = self.client.post(
+            "/api/customer/email-change/verify-old-otp/",
+            {"old_email": old_email, "code": old_otp},
+            format="json",
+        )
+        self.assertEqual(r2.status_code, 200, r2.data)
+        change_token = r2.data["change_token"]
+        self.assertTrue(change_token)
+
+        # Email MUST still be old_email before Step 4 completes
+        self.assertEqual(
+            self.client.get("/api/customer/profile/").data["email"], old_email
+        )
+
+        # Step 3: send OTP to new email
+        r3 = self.client.post(
+            "/api/customer/email-change/send-new-otp/",
+            {"change_token": change_token, "new_email": new_email},
+            format="json",
+        )
+        self.assertEqual(r3.status_code, 200, r3.data)
+        new_otp = r3.data["dev_otp"]
+
+        # Still old_email before Step 4 verification!
+        self.assertEqual(
+            self.client.get("/api/customer/profile/").data["email"], old_email
+        )
+
+        # Step 4: verify new email OTP -> email replaced on both User & Customer
+        r4 = self.client.post(
+            "/api/customer/email-change/verify-new-otp/",
+            {"change_token": change_token, "new_email": new_email, "code": new_otp},
+            format="json",
+        )
+        self.assertEqual(r4.status_code, 200, r4.data)
+        self.assertEqual(r4.data["user"]["email"], new_email)
+
+        from apps.customers.models import Customer
+
+        user = User.objects.get_by_email(new_email, role=UserRole.CUSTOMER)
+        self.assertIsNotNone(user)
+        self.assertTrue(user.is_email_verified)
+        customer = Customer.objects.get(pk=r4.data["user"]["customer_id"])
+        self.assertEqual(customer.email, new_email)
+        self.assertTrue(customer.is_email_verified)
+
+        # Replay of the same change_token is rejected now that old_email changed
+        replay = self.client.post(
+            "/api/customer/email-change/send-new-otp/",
+            {"change_token": change_token, "new_email": "another@example.com"},
+            format="json",
+        )
+        self.assertEqual(replay.status_code, 400)
+
+    def test_wrong_old_email_and_duplicate_new_email_are_rejected(self):
+        other_client = APIClient()
+        s = other_client.post(
+            "/api/customer/send-otp/", {"email": "taken@example.com"}, format="json"
+        )
+        other_client.post(
+            "/api/customer/verify-otp/",
+            {"email": "taken@example.com", "code": s.data["dev_otp"]},
+            format="json",
+        )
+
+        self.customer_login(email="current.user@example.com")
+
+        # Entering wrong old email fails
+        bad_old = self.client.post(
+            "/api/customer/email-change/send-old-otp/",
+            {"old_email": "someone.else@example.com"},
+            format="json",
+        )
+        self.assertEqual(bad_old.status_code, 400)
+
+        # Valid old email + OTP
+        r1 = self.client.post(
+            "/api/customer/email-change/send-old-otp/",
+            {"old_email": "current.user@example.com"},
+            format="json",
+        )
+        r2 = self.client.post(
+            "/api/customer/email-change/verify-old-otp/",
+            {"old_email": "current.user@example.com", "code": r1.data["dev_otp"]},
+            format="json",
+        )
+        token = r2.data["change_token"]
+
+        # Same email rejected
+        same = self.client.post(
+            "/api/customer/email-change/send-new-otp/",
+            {"change_token": token, "new_email": "current.user@example.com"},
+            format="json",
+        )
+        self.assertEqual(same.status_code, 400)
+
+        # Duplicate customer email rejected with 409
+        dup = self.client.post(
+            "/api/customer/email-change/send-new-otp/",
+            {"change_token": token, "new_email": "taken@example.com"},
+            format="json",
+        )
+        self.assertEqual(dup.status_code, 409)
+
+    def test_unauthenticated_cannot_use_email_change_endpoints(self):
+        self.assertEqual(
+            self.client.post(
+                "/api/customer/email-change/send-old-otp/",
+                {"old_email": "any@example.com"},
+                format="json",
+            ).status_code,
+            401,
+        )
+

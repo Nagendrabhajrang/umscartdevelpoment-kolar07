@@ -30,6 +30,7 @@ def list_addresses(filters: dict | None = None) -> QuerySet[Address]:
             | Q(city__icontains=search)
             | Q(pincode__icontains=search)
             | Q(customer__full_name__icontains=search)
+            | Q(customer__email__icontains=search)
             | Q(customer__mobile_number__icontains=search)
         )
     return queryset

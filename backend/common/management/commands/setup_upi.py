@@ -19,8 +19,8 @@ from django.core.management.base import BaseCommand, CommandError
 from apps.store_settings.models import StoreSettings
 from apps.store_settings.services import generate_upi_qr_image
 
-DEFAULT_UPI_ID = "umsmart@okhdfcbank"
-DEFAULT_PAYEE = "UMS Mart"
+DEFAULT_UPI_ID = "usmmart@okhdfcbank"
+DEFAULT_PAYEE = "USM Mart"
 
 
 class Command(BaseCommand):

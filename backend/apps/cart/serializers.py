@@ -119,6 +119,7 @@ class CartSummarySerializer(serializers.Serializer):
     discounted_subtotal = serializers.DecimalField(max_digits=12, decimal_places=2)
     delivery_charge = serializers.DecimalField(max_digits=12, decimal_places=2)
     is_free_delivery = serializers.BooleanField()
+    first_order_free_delivery = serializers.BooleanField(default=False)
     free_delivery_threshold = serializers.DecimalField(max_digits=12, decimal_places=2)
     amount_to_free_delivery = serializers.DecimalField(max_digits=12, decimal_places=2)
     packaging_charge = serializers.DecimalField(max_digits=12, decimal_places=2)

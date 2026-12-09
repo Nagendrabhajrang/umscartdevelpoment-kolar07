@@ -39,7 +39,9 @@ class Command(BaseCommand):
 
         if options["dry_run"]:
             for user in missing:
-                self.stdout.write(f"would repair user {user.pk} ({user.mobile_number})")
+                self.stdout.write(
+                    f"would repair user {user.pk} ({user.email or user.mobile_number})"
+                )
             self.stdout.write(self.style.WARNING(f"{len(missing)} account(s) need repair."))
             return
 
@@ -48,7 +50,7 @@ class Command(BaseCommand):
             try:
                 profile = _ensure_customer_profile(user)
                 self.stdout.write(
-                    f"repaired user {user.pk} ({user.mobile_number}) -> customer "
+                    f"repaired user {user.pk} ({user.email or user.mobile_number}) -> customer "
                     f"{profile.customer_id}"
                 )
                 repaired += 1

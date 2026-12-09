@@ -41,6 +41,7 @@ def list_payments(filters: dict | None = None) -> QuerySet[Payment]:
             | Q(transaction_id__icontains=search)
             | Q(order__order_number__icontains=search)
             | Q(customer__full_name__icontains=search)
+            | Q(customer__email__icontains=search)
             | Q(customer__mobile_number__icontains=search)
         )
     return queryset

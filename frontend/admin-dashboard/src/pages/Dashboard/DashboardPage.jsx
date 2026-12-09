@@ -261,7 +261,8 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-slate-900">{order.order_number}</p>
                       <p className="truncate text-xs text-slate-500">
-                        {order.customer_name} · {order.item_count} item{order.item_count === 1 ? "" : "s"} · {timeAgo(order.created_at)}
+                        {order.customer_name || order.customer_email || "Customer"}
+                        {order.customer_email && order.customer_name ? ` (${order.customer_email})` : ""} · {order.item_count} item{order.item_count === 1 ? "" : "s"} · {timeAgo(order.created_at)}
                       </p>
                     </div>
                     <OrderStatusBadge status={order.status} />

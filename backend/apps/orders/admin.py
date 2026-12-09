@@ -39,7 +39,7 @@ class OrderAdmin(admin.ModelAdmin):
     )
     list_filter = ("status", "payment_method", "payment_status", "created_at", "delivery_city")
     search_fields = (
-        "order_number", "customer__full_name", "customer__mobile_number",
+        "order_number", "customer__full_name", "customer__email", "customer__mobile_number",
         "delivery_recipient_mobile",
     )
     list_select_related = ("customer",)

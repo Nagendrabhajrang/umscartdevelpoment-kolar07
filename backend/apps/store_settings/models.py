@@ -18,7 +18,7 @@ from common.utils import round_money
 class StoreSettings(BaseModel):
     """Singleton store configuration (pk is always 1)."""
 
-    store_name = models.CharField(max_length=150, default="UMS Mart")
+    store_name = models.CharField(max_length=150, default="USM Mart")
     tagline = models.CharField(max_length=200, blank=True, default="")
     contact_phone = models.CharField(max_length=20, blank=True, default="")
     contact_email = models.EmailField(blank=True, default="")
@@ -64,7 +64,7 @@ class StoreSettings(BaseModel):
     cod_enabled = models.BooleanField(default=True)
     upi_enabled = models.BooleanField(default=True)
     max_items_per_order = models.PositiveIntegerField(default=50)
-    order_prefix = models.CharField(max_length=10, default="UMS")
+    order_prefix = models.CharField(max_length=10, default="USM")
     auto_cancel_unpaid_minutes = models.PositiveIntegerField(
         default=60,
         help_text="Unpaid UPI orders are cancelled after this many minutes.",

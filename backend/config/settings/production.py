@@ -208,9 +208,9 @@ LOGGING = {
 # ---------------------------------------------------------------------------
 # Email / admins
 # ---------------------------------------------------------------------------
-ADMINS = [("UMS Mart Admin", env("ADMIN_EMAIL", "admin@umsmart.local"))]
-SERVER_EMAIL = env("SERVER_EMAIL", "no-reply@umsmart.local")
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "UMS Mart <no-reply@umsmart.local>")
+ADMINS = [("USM Mart Admin", env("ADMIN_EMAIL", "admin@usmmart.local"))]
+SERVER_EMAIL = env("SERVER_EMAIL", "no-reply@usmmart.local")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "USM Mart <no-reply@usmmart.local>")
 
 EMAIL_BACKEND = env(
     "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"

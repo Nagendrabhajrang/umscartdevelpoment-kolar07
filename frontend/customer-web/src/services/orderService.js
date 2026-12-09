@@ -13,9 +13,14 @@ export const orderService = {
    */
   guestCheckout: (payload) => post("/orders/checkout/guest/", payload),
 
-  /** Public order lookup: order number + the mobile it was placed with. */
-  lookup: (orderNumber, mobileNumber) =>
-    get("/orders/lookup/", { order_number: orderNumber, mobile_number: mobileNumber }),
+  /** Public order lookup: order number + email address (or mobile number). */
+  lookup: (orderNumber, identifier) => {
+    const clean = String(identifier || "").trim();
+    const params = clean.includes("@")
+      ? { order_number: orderNumber, email: clean.toLowerCase() }
+      : { order_number: orderNumber, mobile_number: clean };
+    return get("/orders/lookup/", params);
+  },
 
 
   listMine: (params) => getPaginated("/orders/mine/", params),

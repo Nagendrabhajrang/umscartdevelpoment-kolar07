@@ -178,4 +178,7 @@ if COOKIE_CROSS_SITE:
     CSRF_COOKIE_SECURE = True
 
     # The frame is a different site, so responses must permit being framed.
-    X_FRAME_OPTIONS = "SAMEORIGIN"
+    MIDDLEWARE = [
+        m for m in MIDDLEWARE
+        if m != "django.middleware.clickjacking.XFrameOptionsMiddleware"
+    ]
