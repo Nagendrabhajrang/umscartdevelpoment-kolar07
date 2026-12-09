@@ -1,10 +1,15 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import { useStore } from "../../context/StoreContext";
+import { useNotification } from "../../context/NotificationContext";
+import { cartService } from "../../services/cartService";
+import { storeService } from "../../services/storeService";
+import { promotionService } from "../../services/promotionService";
 import QuantityStepper from "../../components/common/QuantityStepper";
 import Button from "../../components/common/Button";
+import Input from "../../components/common/Input";
 import EmptyState from "../../components/common/EmptyState";
 import ErrorState from "../../components/common/ErrorState";
 import Skeleton from "../../components/common/Skeleton";
@@ -15,10 +20,99 @@ import { formatMoney } from "../../utils/format";
 export default function CartPage() {
   const { cart, items, loading, error, setQuantity, remove, clear, refresh } = useCart();
   const { isAuthenticated, user } = useAuth();
-  const { settings } = useStore();
+  const { settings, dataVersion } = useStore();
+  const { notify } = useNotification();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [summary, setSummary] = useState(null);
+  const [deliveryQuote, setDeliveryQuote] = useState(null);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState(null);
+  const autoAppliedUrlCoupon = useRef(false);
+
+  const subtotalNum = Number(cart?.subtotal ?? 0);
+
+  const loadSummary = useCallback(async () => {
+    if (!cart || subtotalNum <= 0) {
+      setSummary(null);
+      setDeliveryQuote(null);
+      return;
+    }
+    try {
+      const [sum, quote] = await Promise.all([
+        cartService.getSummary().catch(() => null),
+        storeService.deliveryQuote({ subtotal: cart.subtotal }).catch(() => null),
+      ]);
+      setSummary(sum);
+      setDeliveryQuote(quote);
+    } catch {
+      setSummary(null);
+    }
+  }, [cart, subtotalNum]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary, cart?.coupon_code, cart?.item_count, dataVersion]);
+
+  useEffect(() => {
+    promotionService
+      .getAvailableCoupons()
+      .then(setAvailableCoupons)
+      .catch(() => setAvailableCoupons([]));
+  }, [dataVersion]);
+
+  const handleApplyCoupon = useCallback(
+    async (explicitCode) => {
+      const code = String(explicitCode ?? couponInput ?? "").trim().toUpperCase();
+      if (!code) return;
+      setCouponBusy(true);
+      setCouponError(null);
+      try {
+        const updatedSummary = await cartService.applyCoupon(code);
+        setSummary(updatedSummary);
+        setCouponInput("");
+        await refresh();
+        notify.success(`Coupon ${code} applied!`);
+      } catch (e) {
+        const msg = e?.message || `Coupon ${code} could not be applied.`;
+        setCouponError(msg);
+        notify.error(msg);
+      } finally {
+        setCouponBusy(false);
+      }
+    },
+    [couponInput, notify, refresh],
+  );
+
+  const handleRemoveCoupon = useCallback(async () => {
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const updatedSummary = await cartService.removeCoupon();
+      setSummary(updatedSummary);
+      await refresh();
+      notify.info("Coupon removed");
+    } catch (e) {
+      notify.error(e?.message || "Could not remove coupon.");
+    } finally {
+      setCouponBusy(false);
+    }
+  }, [notify, refresh]);
+
+  // Auto-apply ?coupon=CODE when arriving from a Coupon Banner.
+  useEffect(() => {
+    const urlCoupon = searchParams.get("coupon");
+    if (!urlCoupon || autoAppliedUrlCoupon.current || !items.length) return;
+    autoAppliedUrlCoupon.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete("coupon");
+    setSearchParams(next, { replace: true });
+    handleApplyCoupon(urlCoupon);
+  }, [searchParams, setSearchParams, items.length, handleApplyCoupon]);
 
   if (loading && !cart) {
     return (
@@ -137,47 +231,205 @@ export default function CartPage() {
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-bold text-slate-900">Order summary</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <Row label={`Subtotal (MRP)`} value={formatMoney(cart.mrp_total)} muted />
-              <Row label="Product savings" value={`− ${formatMoney(cart.savings)}`} positive />
-              <Row label="Subtotal" value={formatMoney(cart.subtotal)} />
-              <div className="h-px bg-slate-100" />
-              <Row label="To pay" value={formatMoney(cart.subtotal)} bold />
-            </dl>
 
-            <FreeDeliveryBar
-              subtotal={Number(cart.subtotal)}
-              threshold={Number(settings?.free_delivery_threshold ?? 499)}
-              firstOrderFree={Boolean(user?.first_order_free_delivery)}
-              isAuthenticated={isAuthenticated}
-            />
+            {/* Coupon box */}
+            <div className="mt-3">
+              {summary?.coupon_code ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-900">
+                      Coupon <span className="font-mono">{summary.coupon_code}</span> applied
+                    </p>
+                    <p className="truncate text-[11px] text-emerald-700">
+                      {summary.applied_promotion?.free_delivery
+                        ? "Free delivery unlocked"
+                        : Number(summary.discount_amount) > 0
+                          ? `Saving ${formatMoney(summary.discount_amount)}`
+                          : summary.applied_promotion?.promotion_name || "Discount active"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={couponBusy}
+                    onClick={handleRemoveCoupon}
+                    className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      aria-label="Coupon code"
+                      placeholder="Enter coupon code"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        if (couponError) setCouponError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleApplyCoupon();
+                        }
+                      }}
+                      className="flex-1"
+                    />
+                    <Button
+                      variant="secondary"
+                      loading={couponBusy}
+                      onClick={() => handleApplyCoupon()}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                  {couponError ? (
+                    <p className="mt-1.5 text-[11px] font-semibold text-rose-600">{couponError}</p>
+                  ) : null}
+                  {availableCoupons.length > 0 ? (
+                    <div className="mt-2 space-y-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        Available coupons
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableCoupons.slice(0, 4).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            disabled={couponBusy}
+                            onClick={() => handleApplyCoupon(c.code)}
+                            title={
+                              Number(c.min_order_value) > 0
+                                ? `${c.discount_label} · Min order ${formatMoney(c.min_order_value)}`
+                                : c.discount_label
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
+                          >
+                            <span>{c.code}</span>
+                            <span className="font-normal text-brand-700">· {c.discount_label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </div>
 
-            <p className="mt-2 text-[11px] text-slate-500">
-              Delivery, packaging and taxes are calculated at checkout.
-            </p>
+            {(() => {
+              const firstOrderFree = Boolean(
+                summary?.first_order_free_delivery ?? user?.first_order_free_delivery
+              );
+              const quoteFree =
+                firstOrderFree ||
+                Boolean(summary?.is_free_delivery ?? deliveryQuote?.is_free_delivery);
+              const deliveryFee = quoteFree
+                ? 0
+                : Number(
+                    summary?.delivery_charge ??
+                      deliveryQuote?.delivery_charge ??
+                      settings?.delivery_charge ??
+                      0
+                  );
+              const discountAmt = Number(summary?.discount_amount ?? 0);
+              const packagingAmt = Number(summary?.packaging_charge ?? 0);
+              const taxAmt = Number(summary?.tax_amount ?? 0);
+              const estimatedTotal =
+                summary?.grand_total != null
+                  ? Number(summary.grand_total)
+                  : Math.max(0, subtotalNum - discountAmt) + deliveryFee + packagingAmt + taxAmt;
+              const deliveryLabel = firstOrderFree
+                ? "Delivery (1st order offer)"
+                : summary?.applied_promotion?.free_delivery
+                  ? `Delivery (${summary.applied_promotion.code || "Offer"})`
+                  : deliveryQuote?.applied_slab
+                    ? `Delivery (${deliveryQuote.applied_slab})`
+                    : "Delivery";
 
-            <Button
-              size="lg"
-              fullWidth
-              className="mt-4"
-              onClick={() =>
-                isAuthenticated
-                  ? navigate("/checkout")
-                  : // Round 27: the checkout gate sends them to login anyway, but
-                    // navigating here directly lets us pass the basket size so the
-                    // login screen can reassure them nothing is lost.
-                    navigate("/login", {
-                      state: {
-                        from: { pathname: "/checkout" },
-                        reason: "checkout",
-                        cartCount: cart?.item_count ?? 0,
-                      },
-                    })
-              }
-              disabled={settings?.is_store_open === false}
-            >
-              {settings?.is_store_open === false ? "Store is closed" : "Proceed to checkout"}
-            </Button>
+              const storeClosed =
+                settings?.effective_store_open === false ||
+                settings?.is_store_open === false ||
+                summary?.store_open === false;
+
+              return (
+                <>
+                  <dl className="mt-3 space-y-2 text-sm">
+                    <Row label={`Subtotal (MRP)`} value={formatMoney(cart.mrp_total)} muted />
+                    <Row label="Product savings" value={`− ${formatMoney(cart.savings)}`} positive />
+                    <Row label="Subtotal" value={formatMoney(cart.subtotal)} />
+                    {discountAmt > 0 && (
+                      <Row
+                        label={
+                          summary?.coupon_code
+                            ? `Coupon (${summary.coupon_code})`
+                            : summary?.applied_promotion?.promotion_name || "Offer discount"
+                        }
+                        value={`− ${formatMoney(discountAmt)}`}
+                        positive
+                      />
+                    )}
+                    <Row
+                      label={deliveryLabel}
+                      value={quoteFree || deliveryFee === 0 ? "FREE" : formatMoney(deliveryFee)}
+                      positive={quoteFree || deliveryFee === 0}
+                    />
+                    {packagingAmt > 0 && (
+                      <Row label="Packaging" value={formatMoney(packagingAmt)} />
+                    )}
+                    {taxAmt > 0 && (
+                      <Row label={`Taxes (${summary?.tax_percent ?? 0}%)`} value={formatMoney(taxAmt)} />
+                    )}
+                    <div className="h-px bg-slate-100" />
+                    <Row label="To pay" value={formatMoney(estimatedTotal)} bold />
+                  </dl>
+
+                  <FreeDeliveryBar
+                    subtotal={subtotalNum}
+                    threshold={Number(
+                      summary?.free_delivery_threshold ??
+                        deliveryQuote?.free_delivery_threshold ??
+                        settings?.free_delivery_threshold ??
+                        499
+                    )}
+                    isFreeDelivery={quoteFree}
+                    amountToFree={
+                      summary != null
+                        ? Number(summary.amount_to_free_delivery ?? 0)
+                        : deliveryQuote != null
+                          ? Number(deliveryQuote.amount_to_free_delivery ?? 0)
+                          : null
+                    }
+                    firstOrderFree={firstOrderFree}
+                    isAuthenticated={isAuthenticated}
+                  />
+
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    Final total is verified at checkout.
+                  </p>
+
+                  <Button
+                    size="lg"
+                    fullWidth
+                    className="mt-4"
+                    onClick={() =>
+                      isAuthenticated
+                        ? navigate("/checkout")
+                        : navigate("/login", {
+                            state: {
+                              from: { pathname: "/checkout" },
+                              reason: "checkout",
+                              cartCount: cart?.item_count ?? 0,
+                            },
+                          })
+                    }
+                    disabled={storeClosed}
+                  >
+                    {storeClosed ? "Store is closed" : "Proceed to checkout"}
+                  </Button>
+                </>
+              );
+            })()}
 
             <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
               {isAuthenticated
@@ -221,7 +473,14 @@ export default function CartPage() {
  * How much more to spend for free delivery. Shows nothing when the threshold is
  * unknown or already met, so it never nags a customer who already qualifies.
  */
-function FreeDeliveryBar({ subtotal, threshold, firstOrderFree = false, isAuthenticated = false }) {
+function FreeDeliveryBar({
+  subtotal,
+  threshold,
+  isFreeDelivery = false,
+  amountToFree = null,
+  firstOrderFree = false,
+  isAuthenticated = false,
+}) {
   if (subtotal <= 0) return null;
 
   if (firstOrderFree) {
@@ -232,10 +491,7 @@ function FreeDeliveryBar({ subtotal, threshold, firstOrderFree = false, isAuthen
     );
   }
 
-  if (!threshold || Number.isNaN(threshold)) return null;
-  const remaining = threshold - subtotal;
-
-  if (remaining <= 0) {
+  if (isFreeDelivery) {
     return (
       <div className="mt-3 rounded-lg bg-brand-50 px-2.5 py-2 text-[11px] font-semibold text-brand-800">
         Free delivery unlocked
@@ -243,7 +499,19 @@ function FreeDeliveryBar({ subtotal, threshold, firstOrderFree = false, isAuthen
     );
   }
 
-  const pct = Math.min(100, Math.round((subtotal / threshold) * 100));
+  const remaining =
+    amountToFree != null ? amountToFree : threshold && !Number.isNaN(threshold) ? threshold - subtotal : 0;
+
+  if (!remaining || remaining <= 0) {
+    return !isAuthenticated ? (
+      <p className="mt-3 text-[11px] font-medium text-emerald-700">
+        First time signing in? Get FREE delivery on your first order.
+      </p>
+    ) : null;
+  }
+
+  const effectiveTarget = subtotal + remaining;
+  const pct = Math.min(100, Math.round((subtotal / effectiveTarget) * 100));
   return (
     <div className="mt-3">
       <p className="text-[11px] font-semibold text-slate-600">

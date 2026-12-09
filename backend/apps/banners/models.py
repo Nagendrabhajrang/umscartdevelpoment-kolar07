@@ -114,11 +114,11 @@ class Banner(BaseModel):
     def resolved_link(self) -> str:
         """Return the URL the client should navigate to."""
         if self.link_type == "product" and self.linked_product_id:
-            return f"/product/{self.linked_product.slug}"
+            return f"/product/{self.linked_product_id}"
         if self.link_type == "category" and self.linked_category_id:
-            return f"/category/{self.linked_category.slug}"
+            return f"/products?category={self.linked_category_id}"
         if self.link_type == "coupon" and self.linked_coupon_code:
-            return f"/offers?coupon={self.linked_coupon_code}"
+            return f"/cart?coupon={self.linked_coupon_code}"
         return self.link_url or ""
 
     def clean(self):

@@ -6,7 +6,8 @@ export const promotionService = {
   create: (payload) => post("/promotions/", payload),
   update: (id, payload) => patch(`/promotions/${id}/`, payload),
   remove: (id) => del(`/promotions/${id}/`),
-  toggle: (id) => post(`/promotions/${id}/toggle/`, {}),
+  toggle: (id, isActive) =>
+    post(`/promotions/${id}/toggle/`, isActive === undefined ? {} : { is_active: isActive }),
   summary: () => get("/promotions/summary/"),
   redemptions: (params) => getPaginated("/promotions/redemptions/", params),
 };

@@ -1,12 +1,28 @@
 """Serializers for promotions."""
 
+from datetime import datetime, time
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.catalog.models import Product
 from apps.promotions.models import AppliesTo, CouponRedemption, DiscountType, Promotion
 from apps.promotions.validators import validate_coupon_code_format
+
+
+def _coerce_end_of_day(raw_value, parsed_dt):
+    """When a client submits a bare YYYY-MM-DD date string for ``end_date``,
+    treat it as 23:59:59 of that date instead of 00:00:00."""
+    if parsed_dt is None:
+        return None
+    if isinstance(raw_value, str) and len(raw_value.strip()) == 10:
+        local_date = parsed_dt.date()
+        eod = datetime.combine(local_date, time(23, 59, 59))
+        if timezone.is_aware(parsed_dt):
+            return timezone.make_aware(eod, timezone.get_current_timezone())
+        return eod
+    return parsed_dt
 
 
 class PromotionSerializer(serializers.ModelSerializer):
@@ -77,13 +93,25 @@ class PromotionWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        raw_end = self.initial_data.get("end_date") if hasattr(self, "initial_data") else None
+        if "end_date" in attrs and attrs["end_date"] is not None:
+            attrs["end_date"] = _coerce_end_of_day(raw_end, attrs["end_date"])
+
         discount_type = attrs.get(
             "discount_type", getattr(self.instance, "discount_type", DiscountType.PERCENTAGE)
         )
+        if discount_type == DiscountType.FREE_DELIVERY and not attrs.get("discount_value"):
+            attrs["discount_value"] = Decimal("0.00")
+
         discount_value = attrs.get(
             "discount_value", getattr(self.instance, "discount_value", Decimal("0"))
         )
         applies_to = attrs.get("applies_to", getattr(self.instance, "applies_to", AppliesTo.ALL))
+        if applies_to != AppliesTo.CATEGORY:
+            attrs["category"] = None
+        if applies_to != AppliesTo.PRODUCTS and "applies_to" in attrs:
+            attrs["products"] = []
+
         category = attrs.get("category", getattr(self.instance, "category", None))
 
         if discount_type == DiscountType.PERCENTAGE and discount_value > 100:
@@ -98,7 +126,12 @@ class PromotionWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"category": "A category is required when applies_to is 'category'."}
             )
-        if applies_to == AppliesTo.PRODUCTS and not attrs.get("products"):
+        existing_products = (
+            list(self.instance.products.all())
+            if self.instance and "products" not in attrs
+            else attrs.get("products")
+        )
+        if applies_to == AppliesTo.PRODUCTS and not existing_products:
             raise serializers.ValidationError(
                 {"products": "At least one product is required when applies_to is 'products'."}
             )
@@ -161,4 +194,4 @@ class PromotionSummarySerializer(serializers.Serializer):
 
 
 class PromotionToggleSerializer(serializers.Serializer):
-    is_active = serializers.BooleanField()
+    is_active = serializers.BooleanField(required=False)

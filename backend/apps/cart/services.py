@@ -460,10 +460,13 @@ def merge_guest_cart_into(guest_key: str, customer) -> tuple[Cart, int]:
             item.save(update_fields=["cart", "updated_at"])
         moved += 1
 
+    if source.coupon_code and not target.coupon_code:
+        target.coupon_code = source.coupon_code
+
     source.status = CartStatus.MERGED
     source.coupon_code = ""
     source.save(update_fields=["status", "coupon_code", "updated_at"])
-    target.save(update_fields=["updated_at"])
+    target.save(update_fields=["coupon_code", "updated_at"])
     logger.info(
         "Guest cart merged guest_key=%s source=%s target=%s lines=%s",
         key, source.id, target.id, moved,
@@ -595,7 +598,19 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         cart.customer, items, subtotal
     )
 
-    # 2. Stored coupon - it wins when it beats the automatic offer.
+    # 2. Stored coupon - an explicit valid coupon wins unless an automatic offer
+    #    delivers strictly higher total monetary savings (including delivery).
+    base_delivery_quote = calculate_delivery_charge(subtotal, settings_obj)
+    base_delivery_fee = round_money(base_delivery_quote["delivery_charge"])
+
+    def _effective_savings(res):
+        if not res or not res.applied:
+            return Decimal("0.00")
+        saved = round_money(res.discount_amount)
+        if res.free_delivery:
+            saved += base_delivery_fee
+        return saved
+
     coupon_result = None
     if cart.coupon_code:
         coupon_result = promotion_services.evaluate_coupon(
@@ -604,7 +619,7 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         if not coupon_result.applied:
             coupon_result = None
 
-    if coupon_result and coupon_result.discount_amount >= auto.discount_amount:
+    if coupon_result and _effective_savings(coupon_result) >= _effective_savings(auto):
         best = coupon_result
     elif auto.applied:
         best = auto
@@ -647,7 +662,11 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         discounted_subtotal + delivery_charge + packaging + tax_amount
     )
 
-    issues = _collect_issues(cart, items, subtotal, settings_obj)
+    from apps.store_settings.selectors import today_holiday
+
+    holiday = today_holiday()
+    effective_open = bool(settings_obj.is_store_open) and holiday is None
+    issues = _collect_issues(cart, items, subtotal, settings_obj, holiday=holiday)
 
     return {
         "cart_id": cart.id,
@@ -677,11 +696,11 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         "minimum_order_met": subtotal >= round_money(settings_obj.minimum_order_value),
         "next_step": _next_step(issues, subtotal, settings_obj, items),
         "issues": issues,
-        "store_open": settings_obj.is_store_open,
+        "store_open": effective_open,
     }
 
 
-def _collect_issues(cart, items, subtotal, settings_obj) -> list[dict]:
+def _collect_issues(cart, items, subtotal, settings_obj, holiday=None) -> list[dict]:
     """Problems that block checkout, surfaced to the client up front."""
     from common.utils import round_money
 
@@ -692,6 +711,13 @@ def _collect_issues(cart, items, subtotal, settings_obj) -> list[dict]:
                 "code": "store_closed",
                 "message": settings_obj.maintenance_message
                 or "The store is currently closed.",
+            }
+        )
+    elif holiday is not None:
+        issues.append(
+            {
+                "code": "store_holiday",
+                "message": f"We are closed today ({holiday.reason or 'Store holiday'}).",
             }
         )
     if not items:
@@ -754,7 +780,7 @@ def _next_step(issues, subtotal, settings_obj, items) -> str:
     codes = {issue["code"] for issue in issues}
     if "empty_cart" in codes:
         return "add_items"
-    if "store_closed" in codes:
+    if "store_closed" in codes or "store_holiday" in codes:
         return "store_closed"
     if "below_minimum_order_value" in codes:
         return "add_items"

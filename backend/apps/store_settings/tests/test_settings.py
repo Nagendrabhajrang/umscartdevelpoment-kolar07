@@ -120,6 +120,45 @@ class DeliveryChargeTests(TestCase):
         quote = calculate_delivery_charge(Decimal("100"))
         self.assertTrue(quote["is_free_delivery"])
 
+    def test_paid_slab_takes_precedence_over_free_delivery_threshold_and_open_ended_slab(self):
+        """Regression: slab 499–1500 => ₹20 must apply even when free_delivery_threshold=499
+        and a seeded '499 and above => ₹0' open-ended slab exists."""
+        make_store(
+            delivery_charge=Decimal("30"),
+            free_delivery_threshold=Decimal("499"),
+        )
+        make_delivery_slab(
+            name="₹499 and above",
+            min_order_value=Decimal("499"),
+            max_order_value=None,
+            delivery_charge=Decimal("0"),
+        )
+        make_delivery_slab(
+            name="₹499 to ₹1500",
+            min_order_value=Decimal("499"),
+            max_order_value=Decimal("1500"),
+            delivery_charge=Decimal("20"),
+        )
+
+        mid_quote = calculate_delivery_charge(Decimal("800"))
+        self.assertFalse(mid_quote["is_free_delivery"])
+        self.assertEqual(mid_quote["delivery_charge"], Decimal("20.00"))
+        self.assertEqual(mid_quote["applied_slab"], "₹499 to ₹1500")
+        self.assertEqual(mid_quote["amount_to_free_delivery"], Decimal("700.01"))
+
+        edge_quote = calculate_delivery_charge(Decimal("499"))
+        self.assertEqual(edge_quote["delivery_charge"], Decimal("20.00"))
+        self.assertEqual(edge_quote["applied_slab"], "₹499 to ₹1500")
+
+        upper_edge = calculate_delivery_charge(Decimal("1500"))
+        self.assertEqual(upper_edge["delivery_charge"], Decimal("20.00"))
+        self.assertEqual(upper_edge["applied_slab"], "₹499 to ₹1500")
+
+        above_quote = calculate_delivery_charge(Decimal("1501"))
+        self.assertTrue(above_quote["is_free_delivery"])
+        self.assertEqual(above_quote["delivery_charge"], Decimal("0.00"))
+        self.assertEqual(above_quote["applied_slab"], "₹499 and above")
+
 
 class StoreOpenTests(TestCase):
     def test_open_store_passes(self):
@@ -236,6 +275,12 @@ class StoreSettingsAPITests(APITestCase):
         created = self.client.post(list_url, {"date": today, "reason": "Festival"},
                                    format="json")
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+
+        # Store settings exposes today_holiday and effective_store_open=False
+        settings_res = self.client.get("/api/v1/store-settings/")
+        self.assertEqual(settings_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(settings_res.data["effective_store_open"])
+        self.assertEqual(settings_res.data["today_holiday"]["reason"], "Festival")
 
         duplicate = self.client.post(list_url, {"date": today, "reason": "Again"},
                                      format="json")

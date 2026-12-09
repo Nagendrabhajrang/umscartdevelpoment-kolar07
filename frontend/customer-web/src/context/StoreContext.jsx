@@ -28,11 +28,27 @@ export function StoreProvider({ children }) {
     }
   }, []);
 
+  const bumpDataVersion = useCallback(() => setDataVersion((v) => v + 1), []);
+
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  const bumpDataVersion = useCallback(() => setDataVersion((v) => v + 1), []);
+  // Re-sync store settings & slabs when switching back from the admin tab.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        refresh();
+        bumpDataVersion();
+      }
+    };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh, bumpDataVersion]);
 
   const value = useMemo(
     () => ({ settings, loading, dataVersion, refresh, bumpDataVersion }),

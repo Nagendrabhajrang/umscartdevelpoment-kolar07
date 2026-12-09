@@ -28,13 +28,23 @@ export default function BannersPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+
+  useEffect(() => {
+    catalogService.getAllCategories().then(setCategories).catch(() => setCategories([]));
+    catalogService
+      .getProducts({ page_size: 200, ordering: "name" })
+      .then((p) => setProducts(p.results || []))
+      .catch(() => setProducts([]));
+  }, []);
 
   useEffect(() => { list.reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dataVersion]);
 
   const toggle = async (row) => {
     setBusyId(row.id);
     try {
-      await bannerService.toggle(row.id);
+      await bannerService.toggle(row.id, !row.is_active);
       notify.success(row.is_active ? "Banner hidden" : "Banner activated");
       list.reload();
       bumpDataVersion();

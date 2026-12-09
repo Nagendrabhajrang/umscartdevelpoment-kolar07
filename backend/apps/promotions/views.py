@@ -94,10 +94,9 @@ class PromotionViewSet(BaseModelViewSet):
         promotion = self.get_object()
         serializer = PromotionToggleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        updated = services.toggle_promotion(
-            promotion, serializer.validated_data["is_active"]
-        )
-        return Response(PromotionSerializer(updated).data)
+        next_active = serializer.validated_data.get("is_active", not promotion.is_active)
+        updated = services.toggle_promotion(promotion, next_active)
+        return Response(PromotionSerializer(updated, context={"request": request}).data)
 
     @extend_schema(
         responses={200: PromotionSerializer(many=True)},

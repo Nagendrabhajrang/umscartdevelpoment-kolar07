@@ -82,7 +82,8 @@ class BannerViewSet(BaseModelViewSet):
         banner = self.get_object()
         serializer = BannerToggleSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        updated = services.toggle_banner(banner, serializer.validated_data["is_active"])
+        next_active = serializer.validated_data.get("is_active", not banner.is_active)
+        updated = services.toggle_banner(banner, next_active)
         return Response(BannerSerializer(updated, context={"request": request}).data)
 
     @extend_schema(
@@ -94,9 +95,19 @@ class BannerViewSet(BaseModelViewSet):
     )
     @action(detail=False, methods=["get"], url_path="live")
     def live(self, request):
+        from django.db.models import F
+
+        from apps.banners.models import Banner
+
         placement = request.query_params.get("placement")
         queryset = selectors.get_live_banners(placement=placement)
         banners = list(queryset)
+        if banners:
+            Banner.objects.filter(id__in=[b.id for b in banners]).update(
+                view_count=F("view_count") + 1
+            )
+            for b in banners:
+                b.view_count = (b.view_count or 0) + 1
         return Response(
             BannerSerializer(banners, many=True, context={"request": request}).data
         )

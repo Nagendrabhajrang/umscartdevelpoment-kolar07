@@ -1,9 +1,24 @@
 """Serializers for banners."""
 
+from datetime import datetime, time
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.banners.models import Banner, BannerPlacement
 from common.validators import validate_image_file
+
+
+def _coerce_banner_end_of_day(raw_value, parsed_dt):
+    if parsed_dt is None:
+        return None
+    if isinstance(raw_value, str) and len(raw_value.strip()) == 10:
+        local_date = parsed_dt.date()
+        eod = datetime.combine(local_date, time(23, 59, 59))
+        if timezone.is_aware(parsed_dt):
+            return timezone.make_aware(eod, timezone.get_current_timezone())
+        return eod
+    return parsed_dt
 
 
 class BannerSerializer(serializers.ModelSerializer):
@@ -64,7 +79,29 @@ class BannerWriteSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        # DRF multipart HTML-form parsing coerces an omitted BooleanField to False;
+        # preserve True default on create (and existing value on partial update)
+        # when the caller did not include ``is_active`` in the payload.
+        if hasattr(self, "initial_data") and "is_active" not in self.initial_data:
+            attrs["is_active"] = (
+                self.instance.is_active if self.instance is not None else True
+            )
+
+        raw_end = self.initial_data.get("end_date") if hasattr(self, "initial_data") else None
+        if "end_date" in attrs and attrs["end_date"] is not None:
+            attrs["end_date"] = _coerce_banner_end_of_day(raw_end, attrs["end_date"])
+
         link_type = attrs.get("link_type", getattr(self.instance, "link_type", "none"))
+        if "link_type" in attrs:
+            if link_type != "url":
+                attrs["link_url"] = ""
+            if link_type != "product":
+                attrs["linked_product"] = None
+            if link_type != "category":
+                attrs["linked_category"] = None
+            if link_type != "coupon":
+                attrs["linked_coupon_code"] = ""
+
         link_url = attrs.get("link_url", getattr(self.instance, "link_url", ""))
 
         if link_type == "url" and not link_url:
@@ -100,7 +137,7 @@ class BannerWriteSerializer(serializers.ModelSerializer):
 
 
 class BannerToggleSerializer(serializers.Serializer):
-    is_active = serializers.BooleanField()
+    is_active = serializers.BooleanField(required=False)
 
 
 class BannerTrackSerializer(serializers.Serializer):

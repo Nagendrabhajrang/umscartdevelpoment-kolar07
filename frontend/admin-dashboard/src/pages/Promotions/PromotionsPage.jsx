@@ -18,6 +18,7 @@ import { useNotification } from "../../context/NotificationContext";
 import { promotionService } from "../../services/promotionService";
 import { catalogService } from "../../services/catalogService";
 import { formatMoney, formatDate, formatNumber } from "../../utils/format";
+import { DISCOUNT_TYPES } from "../../utils/constants";
 
 /** Coupons and automatic offers. Toggle, create, edit, delete. */
 export default function PromotionsPage() {
@@ -44,13 +45,19 @@ export default function PromotionsPage() {
   }, []);
 
   useEffect(() => { loadSummary(); }, [loadSummary, dataVersion]);
-  useEffect(() => { catalogService.getAllCategories().then(setCategories).catch(() => setCategories([])); }, []);
+  useEffect(() => {
+    catalogService.getAllCategories().then(setCategories).catch(() => setCategories([]));
+    catalogService
+      .getProducts({ page_size: 200, ordering: "name" })
+      .then((p) => setProducts(p.results || []))
+      .catch(() => setProducts([]));
+  }, []);
   useEffect(() => { list.reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [dataVersion]);
 
   const toggle = async (row) => {
     setBusyId(row.id);
     try {
-      await promotionService.toggle(row.id);
+      await promotionService.toggle(row.id, !row.is_active);
       notify.success(row.is_active ? "Promotion paused" : "Promotion activated");
       list.reload();
       loadSummary();

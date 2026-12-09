@@ -30,18 +30,94 @@ def update_store_settings(settings_obj: StoreSettings, **data) -> StoreSettings:
     return settings_obj
 
 
+def _compute_free_delivery_progress(
+    subtotal: Decimal,
+    settings_obj: StoreSettings,
+) -> tuple[Decimal, Decimal]:
+    """Compute ``(effective_free_threshold, amount_to_free_delivery)`` for a paid subtotal."""
+    base_threshold = round_money(settings_obj.free_delivery_threshold or ZERO)
+    active_slabs = list(DeliverySlab.objects.filter(is_active=True))
+
+    if not active_slabs:
+        if base_threshold > ZERO and base_threshold > subtotal:
+            return base_threshold, round_money(base_threshold - subtotal)
+        return base_threshold, ZERO
+
+    # 1. Any active free slab (delivery_charge == 0) starting above subtotal.
+    free_slab_mins = [
+        round_money(s.min_order_value)
+        for s in active_slabs
+        if round_money(s.delivery_charge) == ZERO and s.min_order_value > subtotal
+    ]
+    next_free_slab = min(free_slab_mins) if free_slab_mins else None
+
+    # 2. If no unbounded paid slab blocks it, find where base_threshold (or the
+    #    end of any paid slab covering base_threshold/subtotal) becomes free.
+    paid_slabs = [s for s in active_slabs if round_money(s.delivery_charge) > ZERO]
+    has_unbounded_paid = any(s.max_order_value is None for s in paid_slabs)
+
+    threshold_candidate = None
+    if base_threshold > ZERO and not has_unbounded_paid:
+        candidate = max(base_threshold, subtotal)
+        for s in sorted(paid_slabs, key=lambda x: x.min_order_value):
+            if (
+                s.max_order_value is not None
+                and s.min_order_value <= candidate <= s.max_order_value
+            ):
+                candidate = round_money(s.max_order_value + Decimal("0.01"))
+        if candidate > subtotal:
+            threshold_candidate = candidate
+
+    # Also check if an unbounded free slab (e.g. "499 and above => 0") becomes
+    # active right after a bounded paid slab (e.g. "499–1500 => 20") ends.
+    unbounded_free_slabs = [
+        s for s in active_slabs
+        if round_money(s.delivery_charge) == ZERO and s.max_order_value is None
+    ]
+    unbounded_free_after_paid = None
+    if unbounded_free_slabs and not has_unbounded_paid:
+        min_free_start = min(round_money(s.min_order_value) for s in unbounded_free_slabs)
+        candidate = max(min_free_start, subtotal)
+        for s in sorted(paid_slabs, key=lambda x: x.min_order_value):
+            if (
+                s.max_order_value is not None
+                and s.min_order_value <= candidate <= s.max_order_value
+            ):
+                candidate = round_money(s.max_order_value + Decimal("0.01"))
+        if candidate > subtotal:
+            unbounded_free_after_paid = candidate
+
+    candidates = [
+        c
+        for c in (next_free_slab, threshold_candidate, unbounded_free_after_paid)
+        if c is not None and c > subtotal
+    ]
+    if not candidates:
+        return base_threshold, ZERO
+
+    effective_threshold = min(candidates)
+    return effective_threshold, max(ZERO, round_money(effective_threshold - subtotal))
+
+
 def calculate_delivery_charge(subtotal, settings_obj: StoreSettings | None = None) -> dict:
     """Resolve the delivery charge for a cart subtotal.
 
     Order of precedence:
-        1. Subtotals at/above ``free_delivery_threshold`` are free.
-        2. Otherwise the highest matching active :class:`DeliverySlab` applies.
+        1. Explicit active :class:`DeliverySlab` matching ``subtotal`` always
+           wins (so a configured band such as ``499–1500 => ₹20`` is honoured
+           even when ``free_delivery_threshold`` is ``499``).
+        2. When no slab matches, subtotals at/above ``free_delivery_threshold``
+           are free.
         3. Otherwise the flat ``delivery_charge`` from the store settings.
     """
     settings_obj = settings_obj or StoreSettings.load()
     subtotal = round_money(subtotal or ZERO)
 
-    if settings_obj.free_delivery_threshold and subtotal >= settings_obj.free_delivery_threshold:
+    slab = resolve_delivery_slab(subtotal)
+    if slab is not None:
+        charge = round_money(slab.delivery_charge)
+        applied_slab = slab.name
+    elif settings_obj.free_delivery_threshold and subtotal >= settings_obj.free_delivery_threshold:
         return {
             "delivery_charge": ZERO,
             "is_free_delivery": True,
@@ -49,11 +125,6 @@ def calculate_delivery_charge(subtotal, settings_obj: StoreSettings | None = Non
             "free_delivery_threshold": round_money(settings_obj.free_delivery_threshold),
             "amount_to_free_delivery": ZERO,
         }
-
-    slab = resolve_delivery_slab(subtotal)
-    if slab is not None:
-        charge = round_money(slab.delivery_charge)
-        applied_slab = slab.name
     else:
         charge = round_money(settings_obj.delivery_charge)
         applied_slab = None
@@ -67,14 +138,14 @@ def calculate_delivery_charge(subtotal, settings_obj: StoreSettings | None = Non
             "amount_to_free_delivery": ZERO,
         }
 
-    amount_to_free = max(
-        ZERO, round_money(settings_obj.free_delivery_threshold - subtotal)
+    effective_threshold, amount_to_free = _compute_free_delivery_progress(
+        subtotal, settings_obj
     )
     return {
         "delivery_charge": charge,
         "is_free_delivery": False,
         "applied_slab": applied_slab,
-        "free_delivery_threshold": round_money(settings_obj.free_delivery_threshold),
+        "free_delivery_threshold": effective_threshold,
         "amount_to_free_delivery": amount_to_free,
     }
 

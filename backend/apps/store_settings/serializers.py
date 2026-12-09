@@ -9,6 +9,8 @@ from apps.store_settings.models import DeliverySlab, StoreHoliday, StoreSettings
 
 class StoreSettingsSerializer(serializers.ModelSerializer):
     upi_qr_image_url = serializers.SerializerMethodField()
+    today_holiday = serializers.SerializerMethodField()
+    effective_store_open = serializers.SerializerMethodField()
 
     class Meta:
         model = StoreSettings
@@ -24,6 +26,23 @@ class StoreSettingsSerializer(serializers.ModelSerializer):
         except ValueError:
             return None
         return url  # relative: /media is proxied by the frontend
+
+    def get_today_holiday(self, obj) -> dict | None:
+        from apps.store_settings.selectors import today_holiday
+
+        holiday = today_holiday()
+        if holiday is None:
+            return None
+        return {
+            "id": holiday.id,
+            "date": str(holiday.date),
+            "reason": holiday.reason or "Store holiday",
+        }
+
+    def get_effective_store_open(self, obj) -> bool:
+        from apps.store_settings.selectors import today_holiday
+
+        return bool(obj.is_store_open) and today_holiday() is None
 
     def validate(self, attrs):
         minimum = attrs.get(

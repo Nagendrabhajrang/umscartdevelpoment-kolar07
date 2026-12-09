@@ -6,11 +6,14 @@ import { authService } from "../../services/authService";
 import { addressService } from "../../services/addressService";
 import { storeService } from "../../services/storeService";
 import { paymentService } from "../../services/paymentService";
+import { cartService } from "../../services/cartService";
+import { promotionService } from "../../services/promotionService";
 import UpiReferenceModal from "../../components/payment/UpiReferenceModal";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import { useCustomer } from "../../context/CustomerContext";
 import { useNotification } from "../../context/NotificationContext";
+import { useStore } from "../../context/StoreContext";
 import Button from "../../components/common/Button";
 import Input from "../../components/common/Input";
 import Textarea from "../../components/common/Textarea";
@@ -56,6 +59,7 @@ export default function CheckoutPage() {
   const { profile, refresh: refreshProfile } = useCustomer();
   const { refresh: refreshCart, cart } = useCart();
   const { notify } = useNotification();
+  const { dataVersion } = useStore();
 
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +73,9 @@ export default function CheckoutPage() {
 
   const [notes, setNotes] = useState("");
   const [coupon, setCoupon] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState(null);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
   const [store, setStore] = useState(null);
   const [method, setMethod] = useState("cod");
   const [submitting, setSubmitting] = useState(false);
@@ -123,7 +130,7 @@ export default function CheckoutPage() {
      */
     if (upiGate) return;
     loadPreview();
-  }, [cartSignature, loadPreview, upiGate]);
+  }, [cartSignature, loadPreview, upiGate, dataVersion]);
 
   // Saved addresses for a returning customer.
   useEffect(() => {
@@ -170,7 +177,7 @@ export default function CheckoutPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [dataVersion]);
 
   /*
    * Prefill the form with what the account already knows.
@@ -198,12 +205,46 @@ export default function CheckoutPage() {
     }));
   }, [user, profile]);
 
-  const applyCoupon = async () => {
-    const code = coupon.trim().toUpperCase();
+  useEffect(() => {
+    promotionService
+      .getAvailableCoupons()
+      .then(setAvailableCoupons)
+      .catch(() => setAvailableCoupons([]));
+  }, [dataVersion]);
+
+  const applyCoupon = async (explicitCode) => {
+    const code = String(explicitCode ?? coupon ?? "").trim().toUpperCase();
     if (!code) return;
-    const data = await loadPreview(code);
-    if (data?.applied_promotion) notify.success(`Coupon ${code} applied`);
-    else notify.error(`Coupon ${code} could not be applied`);
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const updated = await cartService.applyCoupon(code);
+      setPreview(updated);
+      setCoupon("");
+      await refreshCart();
+      notify.success(`Coupon ${code} applied!`);
+    } catch (e) {
+      const msg = e?.message || `Coupon ${code} could not be applied.`;
+      setCouponError(msg);
+      notify.error(msg);
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const removeCoupon = async () => {
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const updated = await cartService.removeCoupon();
+      setPreview(updated);
+      await refreshCart();
+      notify.info("Coupon removed");
+    } catch (e) {
+      notify.error(e?.message || "Could not remove coupon.");
+    } finally {
+      setCouponBusy(false);
+    }
   };
 
   const validate = () => {
@@ -683,26 +724,107 @@ export default function CheckoutPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-bold text-slate-900">Bill details</h2>
 
-            <div className="mt-3 flex gap-2">
-              <Input
-                aria-label="Coupon code"
-                placeholder="Coupon code"
-                value={coupon}
-                onChange={(e) => setCoupon(e.target.value.toUpperCase())}
-                className="flex-1"
-              />
-              <Button variant="secondary" onClick={applyCoupon}>Apply</Button>
+            <div className="mt-3">
+              {preview.coupon_code ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-emerald-900">
+                      Coupon <span className="font-mono">{preview.coupon_code}</span> applied
+                    </p>
+                    <p className="truncate text-[11px] text-emerald-700">
+                      {preview.applied_promotion?.free_delivery
+                        ? "Free delivery unlocked"
+                        : Number(preview.discount_amount) > 0
+                          ? `Saving ${formatMoney(preview.discount_amount)}`
+                          : preview.applied_promotion?.promotion_name || "Discount active"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={couponBusy}
+                    onClick={removeCoupon}
+                    className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      aria-label="Coupon code"
+                      placeholder="Coupon code"
+                      value={coupon}
+                      onChange={(e) => {
+                        setCoupon(e.target.value.toUpperCase());
+                        if (couponError) setCouponError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyCoupon();
+                        }
+                      }}
+                      className="flex-1"
+                    />
+                    <Button variant="secondary" loading={couponBusy} onClick={() => applyCoupon()}>
+                      Apply
+                    </Button>
+                  </div>
+                  {couponError ? (
+                    <p className="mt-1.5 text-[11px] font-semibold text-rose-600">{couponError}</p>
+                  ) : null}
+                  {availableCoupons.length > 0 ? (
+                    <div className="mt-2 space-y-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        Available coupons
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableCoupons.slice(0, 4).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            disabled={couponBusy}
+                            onClick={() => applyCoupon(c.code)}
+                            title={
+                              Number(c.min_order_value) > 0
+                                ? `${c.discount_label} · Min order ${formatMoney(c.min_order_value)}`
+                                : c.discount_label
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
+                          >
+                            <span>{c.code}</span>
+                            <span className="font-normal text-brand-700">· {c.discount_label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
 
             <dl className="mt-3 space-y-2 text-sm">
               <Row label="MRP total" value={formatMoney(preview.mrp_total)} muted />
               <Row label="Product savings" value={`− ${formatMoney(preview.product_savings)}`} positive />
-              <Row label="Item subtotal" value={formatMoney(preview.discounted_subtotal)} />
+              <Row label="Item subtotal" value={formatMoney(preview.subtotal)} />
               {Number(preview.discount_amount) > 0 ? (
-                <Row label={`Coupon ${preview.coupon_code}`} value={`− ${formatMoney(preview.discount_amount)}`} positive />
+                <Row
+                  label={
+                    preview.coupon_code
+                      ? `Coupon (${preview.coupon_code})`
+                      : preview.applied_promotion?.promotion_name || "Offer discount"
+                  }
+                  value={`− ${formatMoney(preview.discount_amount)}`}
+                  positive
+                />
               ) : null}
               <Row
-                label="Delivery"
+                label={
+                  preview.applied_promotion?.free_delivery
+                    ? `Delivery (${preview.applied_promotion.code || "Offer"})`
+                    : "Delivery"
+                }
                 value={preview.is_free_delivery ? "FREE" : formatMoney(preview.delivery_charge)}
                 positive={preview.is_free_delivery}
               />
@@ -736,7 +858,8 @@ export default function CheckoutPage() {
             {blocked ? (
               <p className="mt-2 text-center text-[11px] font-semibold text-rose-600">
                 {preview.store_open === false
-                  ? "The store is closed right now."
+                  ? (preview.issues || []).find((i) => i.code === "store_holiday" || i.code === "store_closed")?.message ||
+                    "The store is closed right now."
                   : `Minimum order is ${formatMoney(preview.minimum_order_value)}.`}
               </p>
             ) : (

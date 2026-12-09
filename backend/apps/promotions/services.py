@@ -130,16 +130,13 @@ def validate_promotion_for_customer(promotion: Promotion, customer, items,
             return _reject(result)
 
     if promotion.first_order_only and customer is not None:
-        from apps.orders.models import Order
+        from apps.orders.models import Order, OrderStatus
 
-        has_orders = Order.objects.filter(
-            customer=customer,
-            status__in=[
-                "packed",
-                "out_for_delivery",
-                "delivered",
-            ],
-        ).exists()
+        has_orders = (
+            Order.objects.filter(customer=customer)
+            .exclude(status=OrderStatus.CANCELLED)
+            .exists()
+        )
         if has_orders:
             result.message = "This promotion is valid on the first order only."
             return _reject(result)

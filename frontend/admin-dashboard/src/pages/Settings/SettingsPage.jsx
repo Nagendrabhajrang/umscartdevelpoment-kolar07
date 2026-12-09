@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Banknote, CalendarOff, Info, Plus, QrCode, Save, ShieldCheck, Smartphone, Store, Trash2, Truck,
+  Banknote, CalendarOff, Info, Pencil, Plus, QrCode, Save, ShieldCheck, Smartphone, Store, Trash2, Truck,
 } from "lucide-react";
 import Button from "../../components/common/Button";
 import Input from "../../components/common/Input";
@@ -87,6 +87,17 @@ export default function SettingsPage() {
   );
 }
 
+const CLEARABLE_SETTINGS_STRINGS = [
+  "tagline",
+  "contact_phone",
+  "contact_email",
+  "address",
+  "maintenance_message",
+  "upi_id",
+  "upi_payee_name",
+  "cod_instructions",
+];
+
 /** Shared save logic for all settings forms. */
 function useSettingsSave(settings, onError) {
   const { notify } = useNotification();
@@ -97,7 +108,9 @@ function useSettingsSave(settings, onError) {
     setSaving(true);
     onError?.(null);
     try {
-      const payload = cleanPayload(values);
+      const payload = cleanPayload(values, {
+        keepEmptyStrings: CLEARABLE_SETTINGS_STRINGS,
+      });
       const file = document.getElementById("upi-qr-image")?.files?.[0];
       if (file) payload.upi_qr_image = file;
       await storeService.update(payload);
@@ -172,10 +185,8 @@ function PaymentsTab({ settings, onError }) {
   const {
     register, handleSubmit, setError, getValues, reset, formState: { errors },
   } = useForm({
-    resolver: zodResolver(settingsSchema.partial ? settingsSchema : settingsSchema),
+    resolver: zodResolver(settingsSchema.partial()),
     defaultValues: {
-      store_name: settings.store_name || "",
-      contact_phone: settings.contact_phone || "",
       upi_id: settings.upi_id || "",
       upi_payee_name: settings.upi_payee_name || "",
       cod_instructions: settings.cod_instructions || "",
@@ -294,10 +305,8 @@ function DeliveryTab({ settings, onError }) {
   const {
     register, handleSubmit, setError, formState: { errors },
   } = useForm({
-    resolver: zodResolver(settingsSchema),
+    resolver: zodResolver(settingsSchema.partial()),
     defaultValues: {
-      store_name: settings.store_name || "",
-      contact_phone: settings.contact_phone || "",
       delivery_charge: settings.delivery_charge ?? 0,
       free_delivery_threshold: settings.free_delivery_threshold ?? 0,
       minimum_order_value: settings.minimum_order_value ?? 0,
@@ -342,13 +351,24 @@ function DeliveryTab({ settings, onError }) {
   );
 }
 
+const EMPTY_SLAB_FORM = {
+  name: "",
+  min_order_value: "",
+  max_order_value: "",
+  delivery_charge: "",
+  is_free: false,
+  is_active: true,
+  display_order: 0,
+};
+
 function SlabsTab() {
   const { notify } = useNotification();
   const { bumpDataVersion } = useStore();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", min_order_value: "", max_order_value: "", delivery_charge: "", is_free: false, display_order: 0 });
+  const [editTarget, setEditTarget] = useState(null);
+  const [form, setForm] = useState(EMPTY_SLAB_FORM);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -363,6 +383,26 @@ function SlabsTab() {
 
   useEffect(load, []);
 
+  const openCreate = () => {
+    setEditTarget(null);
+    setForm(EMPTY_SLAB_FORM);
+    setOpen(true);
+  };
+
+  const openEdit = (slab) => {
+    setEditTarget(slab);
+    setForm({
+      name: slab.name || "",
+      min_order_value: slab.min_order_value ?? "",
+      max_order_value: slab.max_order_value ?? "",
+      delivery_charge: slab.is_free ? "0" : (slab.delivery_charge ?? ""),
+      is_free: Boolean(slab.is_free),
+      is_active: slab.is_active !== false,
+      display_order: slab.display_order ?? 0,
+    });
+    setOpen(true);
+  };
+
   const submit = async () => {
     if (!form.name.trim() || form.min_order_value === "") {
       notify.error("Name and minimum order value are required.");
@@ -373,19 +413,25 @@ function SlabsTab() {
       const payload = {
         name: form.name.trim(),
         min_order_value: form.min_order_value,
-        delivery_charge: form.delivery_charge || 0,
-        is_free: form.is_free,
+        max_order_value: form.max_order_value === "" ? null : form.max_order_value,
+        delivery_charge: form.is_free ? 0 : (form.delivery_charge === "" ? 0 : form.delivery_charge),
+        is_active: form.is_active,
         display_order: Number(form.display_order) || 0,
       };
-      if (form.max_order_value !== "") payload.max_order_value = form.max_order_value;
-      await storeService.createSlab(payload);
-      notify.success("Delivery slab added");
+      if (editTarget) {
+        await storeService.updateSlab(editTarget.id, payload);
+        notify.success("Delivery slab updated");
+      } else {
+        await storeService.createSlab(payload);
+        notify.success("Delivery slab added");
+      }
       setOpen(false);
-      setForm({ name: "", min_order_value: "", max_order_value: "", delivery_charge: "", is_free: false, display_order: 0 });
+      setEditTarget(null);
+      setForm(EMPTY_SLAB_FORM);
       load();
       bumpDataVersion();
     } catch (e) {
-      notify.error(e.message || "Could not add the slab.");
+      notify.error(e.message || "Could not save the slab.");
     } finally {
       setSaving(false);
     }
@@ -398,6 +444,7 @@ function SlabsTab() {
       notify.success("Slab removed");
       setDeleteTarget(null);
       load();
+      bumpDataVersion();
     } catch (e) {
       notify.error(e.message || "Could not remove the slab.");
     } finally {
@@ -410,9 +457,9 @@ function SlabsTab() {
       <div className="mb-3 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Delivery charge slabs</h2>
-          <p className="text-[11px] text-slate-500">Order-value bands with their own delivery fee. Takes priority over the flat charge.</p>
+          <p className="text-[11px] text-slate-500">Order-value bands with their own delivery fee. Active slabs always take priority over the flat delivery charge &amp; threshold.</p>
         </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add slab</Button>
+        <Button size="sm" onClick={openCreate} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add slab</Button>
       </div>
 
       {loading ? (
@@ -435,6 +482,10 @@ function SlabsTab() {
               <span className={`text-sm font-bold ${slab.is_free ? "text-emerald-600" : "text-slate-800"}`}>
                 {slab.is_free ? "FREE" : formatMoney(slab.delivery_charge)}
               </span>
+              <button type="button" onClick={() => openEdit(slab)} aria-label={`Edit ${slab.name}`}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
               <button type="button" onClick={() => setDeleteTarget(slab)} aria-label={`Delete ${slab.name}`}
                 className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -444,24 +495,51 @@ function SlabsTab() {
         </ul>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a delivery slab" size="sm"
+      <Modal open={open} onClose={() => { setOpen(false); setEditTarget(null); }} title={editTarget ? "Edit delivery slab" : "Add a delivery slab"} size="sm"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-            <Button size="sm" onClick={submit} loading={saving}>Add slab</Button>
+            <Button variant="outline" size="sm" onClick={() => { setOpen(false); setEditTarget(null); }} disabled={saving}>Cancel</Button>
+            <Button size="sm" onClick={submit} loading={saving}>{editTarget ? "Save changes" : "Add slab"}</Button>
           </div>
         }>
         <div className="space-y-2.5">
-          <Input label="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Small basket" />
+          <Input label="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. ₹499 - ₹1500" />
           <div className="grid grid-cols-2 gap-2">
             <Input label="Min order (₹)" required type="number" step="0.01" value={form.min_order_value} onChange={(e) => setForm({ ...form, min_order_value: e.target.value })} />
             <Input label="Max order (₹)" type="number" step="0.01" value={form.max_order_value} onChange={(e) => setForm({ ...form, max_order_value: e.target.value })} hint="Blank = no upper limit" />
           </div>
-          <Input label="Delivery charge (₹)" type="number" step="0.01" value={form.delivery_charge} onChange={(e) => setForm({ ...form, delivery_charge: e.target.value })} />
+          <Input
+            label="Delivery charge (₹)"
+            type="number"
+            step="0.01"
+            min="0"
+            disabled={form.is_free}
+            value={form.is_free ? "0" : form.delivery_charge}
+            onChange={(e) => setForm({ ...form, delivery_charge: e.target.value })}
+          />
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" checked={form.is_free} onChange={(e) => setForm({ ...form, is_free: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+            <input
+              type="checkbox"
+              checked={form.is_free}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  is_free: e.target.checked,
+                  delivery_charge: e.target.checked ? "0" : form.delivery_charge,
+                })
+              }
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
             Free delivery in this band
+          </label>
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
+            Slab is active
           </label>
         </div>
       </Modal>
@@ -474,10 +552,12 @@ function SlabsTab() {
 
 function HolidaysTab() {
   const { notify } = useNotification();
+  const { refresh, bumpDataVersion } = useStore();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", date: "", is_closed: true, note: "" });
+  const [editTarget, setEditTarget] = useState(null);
+  const [form, setForm] = useState({ reason: "", date: "", is_active: true });
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -492,20 +572,49 @@ function HolidaysTab() {
 
   useEffect(load, []);
 
+  const openCreate = () => {
+    setEditTarget(null);
+    setForm({ reason: "", date: "", is_active: true });
+    setOpen(true);
+  };
+
+  const openEdit = (h) => {
+    setEditTarget(h);
+    setForm({
+      reason: h.reason || "",
+      date: toDateInput(h.date) || h.date || "",
+      is_active: h.is_active !== false,
+    });
+    setOpen(true);
+  };
+
   const submit = async () => {
-    if (!form.name.trim() || !form.date) {
-      notify.error("Name and date are required.");
+    if (!form.reason.trim() || !form.date) {
+      notify.error("Holiday reason and date are required.");
       return;
     }
     setSaving(true);
     try {
-      await storeService.createHoliday({ ...form, name: form.name.trim() });
-      notify.success("Holiday added");
+      const payload = {
+        date: form.date,
+        reason: form.reason.trim(),
+        is_active: form.is_active,
+      };
+      if (editTarget) {
+        await storeService.updateHoliday(editTarget.id, payload);
+        notify.success("Holiday updated");
+      } else {
+        await storeService.createHoliday(payload);
+        notify.success("Holiday added");
+      }
       setOpen(false);
-      setForm({ name: "", date: "", is_closed: true, note: "" });
+      setEditTarget(null);
+      setForm({ reason: "", date: "", is_active: true });
       load();
+      await refresh();
+      bumpDataVersion();
     } catch (e) {
-      notify.error(e.message || "Could not add the holiday.");
+      notify.error(e.message || "Could not save the holiday.");
     } finally {
       setSaving(false);
     }
@@ -518,6 +627,8 @@ function HolidaysTab() {
       notify.success("Holiday removed");
       setDeleteTarget(null);
       load();
+      await refresh();
+      bumpDataVersion();
     } catch (e) {
       notify.error(e.message || "Could not remove the holiday.");
     } finally {
@@ -530,9 +641,9 @@ function HolidaysTab() {
       <div className="mb-3 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Store holidays</h2>
-          <p className="text-[11px] text-slate-500">Days the store is closed or running reduced hours.</p>
+          <p className="text-[11px] text-slate-500">Dates on which the store pauses order checkout.</p>
         </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add holiday</Button>
+        <Button size="sm" onClick={openCreate} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add holiday</Button>
       </div>
 
       {loading ? (
@@ -546,13 +657,17 @@ function HolidaysTab() {
           {rows.map((h) => (
             <li key={h.id} className="flex items-center gap-2 py-2">
               <div className="flex-1">
-                <p className="text-sm font-semibold text-slate-900">{h.name}</p>
-                <p className="text-[11px] text-slate-500">{formatDate(h.date)}{h.note ? ` · ${h.note}` : ""}</p>
+                <p className="text-sm font-semibold text-slate-900">{h.reason || "Store holiday"}</p>
+                <p className="text-[11px] text-slate-500">{formatDate(h.date)}</p>
               </div>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${h.is_closed ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>
-                {h.is_closed ? "CLOSED" : "LIMITED"}
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${h.is_active ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}>
+                {h.is_active ? "CLOSED" : "INACTIVE"}
               </span>
-              <button type="button" onClick={() => setDeleteTarget(h)} aria-label={`Delete ${h.name}`}
+              <button type="button" onClick={() => openEdit(h)} aria-label={`Edit ${h.reason || h.date}`}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => setDeleteTarget(h)} aria-label={`Delete ${h.reason || h.date}`}
                 className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -561,27 +676,26 @@ function HolidaysTab() {
         </ul>
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a holiday" size="sm"
+      <Modal open={open} onClose={() => { setOpen(false); setEditTarget(null); }} title={editTarget ? "Edit holiday" : "Add a holiday"} size="sm"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-            <Button size="sm" onClick={submit} loading={saving}>Add holiday</Button>
+            <Button variant="outline" size="sm" onClick={() => { setOpen(false); setEditTarget(null); }} disabled={saving}>Cancel</Button>
+            <Button size="sm" onClick={submit} loading={saving}>{editTarget ? "Save changes" : "Add holiday"}</Button>
           </div>
         }>
         <div className="space-y-2.5">
-          <Input label="Name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Diwali" />
+          <Input label="Reason / Holiday name" required value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="e.g. Diwali" />
           <Input label="Date" required type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
           <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <input type="checkbox" checked={form.is_closed} onChange={(e) => setForm({ ...form, is_closed: e.target.checked })}
+            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
               className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
-            Fully closed this day
+            Holiday active (blocks checkout on this date)
           </label>
-          <Textarea label="Note (optional)" rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </div>
       </Modal>
 
       <ConfirmDialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} onConfirm={confirmDelete}
-        loading={deleting} title="Remove holiday?" description={`"${deleteTarget?.name}" will no longer block orders.`} confirmLabel="Remove" />
+        loading={deleting} title="Remove holiday?" description={`"${deleteTarget?.reason || deleteTarget?.date}" will no longer block orders.`} confirmLabel="Remove" />
     </div>
   );
 }

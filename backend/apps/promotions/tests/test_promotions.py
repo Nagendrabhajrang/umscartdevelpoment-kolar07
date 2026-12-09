@@ -383,6 +383,98 @@ class PromotionAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(response.data["is_active"])
 
+        # Empty body auto-flips (used by Admin Promotions power button)
+        flipped = self.client.post(
+            f"{self.url}{created.data['id']}/toggle/", {}, format="json"
+        )
+        self.assertEqual(flipped.status_code, status.HTTP_200_OK)
+        self.assertTrue(flipped.data["is_active"])
+
+    def test_free_delivery_promotion_and_same_day_date_window(self):
+        today = str(timezone.localdate())
+        res = self.client.post(
+            self.url,
+            {
+                "name": "Free Del Today",
+                "code": "FREEDEL",
+                "discount_type": "free_delivery",
+                "discount_value": "0.00",
+                "applies_to": "all",
+                "start_date": today,
+                "end_date": today,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res.data["is_currently_valid"])
+
+    def test_flat_filter_alias(self):
+        self.client.post(
+            self.url,
+            self._payload(code="FLAT50", discount_type="fixed_amount", discount_value="50.00"),
+            format="json",
+        )
+        flat_res = self.client.get(self.url + "?discount_type=flat")
+        self.assertEqual(flat_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(flat_res.data["count"], 1)
+
+    def test_customer_cart_coupon_apply_remove_and_free_delivery_vs_auto(self):
+        from common.tests.factories import make_store
+
+        make_store(delivery_charge=Decimal("40.00"), free_delivery_threshold=Decimal("1000.00"))
+        customer = make_customer()
+        product = make_product(quantity=20, mrp=Decimal("200"), selling_price=Decimal("200"))
+        headers = {"HTTP_X_CUSTOMER_ID": str(customer.pk)}
+
+        self.client.post(
+            "/api/v1/cart/items/",
+            {"product": product.pk, "quantity": 2},
+            format="json",
+            **headers,
+        )
+
+        # Small ₹10 auto offer vs ₹40-value FREEDEL coupon
+        Promotion.objects.create(
+            name="Auto 10",
+            code=None,
+            discount_type=DiscountType.FIXED,
+            discount_value=Decimal("10.00"),
+            applies_to=AppliesTo.ALL,
+        )
+        Promotion.objects.create(
+            name="Free Delivery Coupon",
+            code="FREEDEL40",
+            discount_type=DiscountType.FREE_DELIVERY,
+            discount_value=Decimal("0.00"),
+            applies_to=AppliesTo.ALL,
+        )
+
+        applied = self.client.post(
+            "/api/v1/cart/coupon/", {"code": "freedel40"}, format="json", **headers
+        )
+        self.assertEqual(applied.status_code, status.HTTP_200_OK)
+        self.assertEqual(applied.data["coupon_code"], "FREEDEL40")
+        self.assertTrue(applied.data["is_free_delivery"])
+        self.assertEqual(Decimal(applied.data["delivery_charge"]), Decimal("0.00"))
+
+        # Invalid coupon via checkout preview fails cleanly without overwriting FREEDEL40
+        bad = self.client.post(
+            "/api/v1/orders/checkout/preview/",
+            {"coupon_code": "DOESNOTEXIST"},
+            format="json",
+            **headers,
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        still_applied = self.client.get("/api/v1/cart/summary/", **headers)
+        self.assertEqual(still_applied.data["coupon_code"], "FREEDEL40")
+
+        # Remove coupon restores auto offer
+        removed = self.client.delete("/api/v1/cart/coupon/", **headers)
+        self.assertEqual(removed.status_code, status.HTTP_200_OK)
+        self.assertIsNone(removed.data["coupon_code"])
+        self.assertEqual(Decimal(removed.data["discount_amount"]), Decimal("10.00"))
+
     def test_summary_endpoint(self):
         response = self.client.get(f"{self.url}summary/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)

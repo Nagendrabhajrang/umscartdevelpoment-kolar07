@@ -313,10 +313,13 @@ class CheckoutPreviewView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        coupon_code = serializer.validated_data.get("coupon_code")
-        if coupon_code is not None and coupon_code.strip():
-            cart.coupon_code = coupon_code.strip().upper()
-            cart.save(update_fields=["coupon_code", "updated_at"])
+        if "coupon_code" in request.data:
+            raw_code = serializer.validated_data.get("coupon_code")
+            if raw_code is None or not raw_code.strip():
+                cart_services.remove_coupon(cart)
+            else:
+                cart_services.apply_coupon(cart, raw_code.strip())
+            cart.refresh_from_db()
 
         summary = cart_services.build_cart_summary(cart)
         return Response(CartSummarySerializer(summary).data)

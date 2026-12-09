@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { bannerService } from "../../services/bannerService";
 
 /**
  * Hero banner carousel.
@@ -31,11 +32,15 @@ const GRADIENTS = [
 
 function bannerLink(banner) {
   if (!banner) return FALLBACK.link;
-  // The API resolves link_type + target into one path already.
   if (banner.resolved_link) return banner.resolved_link;
-  if (banner.link_type === "product" && banner.linked_product) return `/products/${banner.linked_product}`;
-  if (banner.link_type === "category" && banner.linked_category) return `/category/${banner.linked_category}`;
+  if (banner.link_type === "product" && banner.linked_product) return `/product/${banner.linked_product}`;
+  if (banner.link_type === "category" && banner.linked_category) return `/products?category=${banner.linked_category}`;
+  if (banner.link_type === "coupon" && banner.linked_coupon_code) return `/cart?coupon=${banner.linked_coupon_code}`;
   return banner.link_url || FALLBACK.link;
+}
+
+function isExternalUrl(href) {
+  return /^https?:\/\//i.test(href || "");
 }
 
 export default function HeroCarousel({ banners = [], loading = false, intervalMs = 5000 }) {
@@ -156,13 +161,27 @@ export default function HeroCarousel({ banners = [], loading = false, intervalMs
                     {subtitle && (
                       <p className="mt-2 max-w-md text-xs text-white/85 sm:text-sm lg:text-base">{subtitle}</p>
                     )}
-                    <Link
-                      to={href}
-                      className="mt-4 inline-flex h-10 items-center rounded-xl bg-white px-4 text-xs font-bold text-brand-800 shadow-sm transition hover:bg-brand-50 sm:h-11 sm:px-5 sm:text-sm"
-                      tabIndex={active ? 0 : -1}
-                    >
-                      Shop now
-                    </Link>
+                    {isExternalUrl(href) ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => banner?.id && bannerService.registerClick(banner.id)}
+                        className="mt-4 inline-flex h-10 items-center rounded-xl bg-white px-4 text-xs font-bold text-brand-800 shadow-sm transition hover:bg-brand-50 sm:h-11 sm:px-5 sm:text-sm"
+                        tabIndex={active ? 0 : -1}
+                      >
+                        Shop now
+                      </a>
+                    ) : (
+                      <Link
+                        to={href}
+                        onClick={() => banner?.id && bannerService.registerClick(banner.id)}
+                        className="mt-4 inline-flex h-10 items-center rounded-xl bg-white px-4 text-xs font-bold text-brand-800 shadow-sm transition hover:bg-brand-50 sm:h-11 sm:px-5 sm:text-sm"
+                        tabIndex={active ? 0 : -1}
+                      >
+                        Shop now
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>

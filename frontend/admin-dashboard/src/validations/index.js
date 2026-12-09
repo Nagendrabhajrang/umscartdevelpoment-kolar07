@@ -60,21 +60,46 @@ export const categorySchema = z.object({
 });
 
 /* ---------------- Banner ---------------- */
-export const bannerSchema = z.object({
-  title: z.string().trim().min(2, "Title is required").max(140),
-  subtitle: z.string().trim().max(200).optional().or(z.literal("")),
-  alt_text: z.string().trim().max(200).optional().or(z.literal("")),
-  placement: z.enum(["hero", "strip", "category", "cart", "checkout", "popup", "app"]).optional(),
-  link_type: z.enum(["none", "url", "product", "category", "coupon"]).optional(),
-  link_url: z.string().trim().url("Enter a full URL (https://…)").optional().or(z.literal("")),
-  linked_product: z.union([z.coerce.number().int().positive(), z.literal("")]).optional(),
-  linked_category: z.union([z.coerce.number().int().positive(), z.literal("")]).optional(),
-  linked_coupon_code: z.string().trim().max(40).optional().or(z.literal("")),
-  display_order: z.coerce.number().int().min(0).optional(),
-  is_active: z.boolean().optional(),
-  start_date: z.string().optional().or(z.literal("")),
-  end_date: z.string().optional().or(z.literal("")),
-});
+export const bannerSchema = z
+  .object({
+    title: z.string().trim().min(2, "Title is required").max(140),
+    subtitle: z.string().trim().max(200).optional().or(z.literal("")),
+    alt_text: z.string().trim().max(200).optional().or(z.literal("")),
+    placement: z.enum(["hero", "strip", "category", "cart", "checkout", "popup", "app"]).optional(),
+    link_type: z.enum(["none", "url", "product", "category", "coupon"]).optional(),
+    link_url: z
+      .string()
+      .trim()
+      .refine((v) => !v || v.startsWith("/") || /^https?:\/\//i.test(v), {
+        message: "Enter a full URL (https://…) or store path (/products)",
+      })
+      .optional()
+      .or(z.literal("")),
+    linked_product: z.union([z.coerce.number().int().positive(), z.literal("")]).optional(),
+    linked_category: z.union([z.coerce.number().int().positive(), z.literal("")]).optional(),
+    linked_coupon_code: z.string().trim().max(40).optional().or(z.literal("")),
+    display_order: z.coerce.number().int().min(0).optional(),
+    is_active: z.boolean().optional(),
+    start_date: z.string().optional().or(z.literal("")),
+    end_date: z.string().optional().or(z.literal("")),
+  })
+  .superRefine((val, ctx) => {
+    if (val.link_type === "url" && !val.link_url) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["link_url"], message: "Enter the destination URL" });
+    }
+    if (val.link_type === "product" && !val.linked_product) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["linked_product"], message: "Select a product" });
+    }
+    if (val.link_type === "category" && !val.linked_category) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["linked_category"], message: "Select a category" });
+    }
+    if (val.link_type === "coupon" && !val.linked_coupon_code) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["linked_coupon_code"], message: "Enter a coupon code" });
+    }
+    if (val.start_date && val.end_date && new Date(val.end_date) < new Date(val.start_date)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["end_date"], message: "End date must be on or after the start date" });
+    }
+  });
 
 /* ---------------- Promotion ---------------- */
 export const promotionSchema = z
@@ -83,12 +108,13 @@ export const promotionSchema = z
     code: z.string().trim().max(40).regex(/^[A-Za-z0-9_-]*$/, "Letters, numbers, - and _ only").optional().or(z.literal("")),
     description: z.string().trim().max(400).optional().or(z.literal("")),
     discount_type: z.enum(["percentage", "fixed_amount", "free_delivery"]),
-    discount_value: priceField("Discount"),
+    discount_value: z.union([priceField("Discount"), z.literal("")]).optional(),
     max_discount_amount: z.union([priceField("Max discount"), z.literal("")]).optional(),
     min_order_value: z.union([priceField("Minimum order"), z.literal("")]).optional(),
-    min_item_quantity: z.union([z.coerce.number().int().min(1), z.literal("")]).optional(),
+    min_item_quantity: z.union([z.coerce.number().int().min(0), z.literal("")]).optional(),
     applies_to: z.enum(["all", "category", "products"]).optional(),
     category: z.union([z.coerce.number().int().positive(), z.literal("")]).optional(),
+    products: z.array(z.coerce.number().int().positive()).optional(),
     start_date: z.string().optional().or(z.literal("")),
     end_date: z.string().optional().or(z.literal("")),
     usage_limit_total: z.union([z.coerce.number().int().min(1), z.literal("")]).optional(),
@@ -99,14 +125,21 @@ export const promotionSchema = z
     priority: z.coerce.number().int().min(0).optional(),
   })
   .superRefine((val, ctx) => {
-    if (val.discount_type === "percentage" && (val.discount_value <= 0 || val.discount_value > 100)) {
+    const dv = val.discount_value === "" || val.discount_value === undefined ? 0 : Number(val.discount_value);
+    if (val.discount_type === "percentage" && (dv <= 0 || dv > 100)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discount_value"], message: "Percentage must be between 1 and 100" });
     }
+    if (val.discount_type === "fixed_amount" && dv <= 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discount_value"], message: "Enter an amount greater than 0" });
+    }
     if (val.start_date && val.end_date && new Date(val.end_date) < new Date(val.start_date)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["end_date"], message: "End date must be after the start date" });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["end_date"], message: "End date must be on or after the start date" });
     }
     if (val.applies_to === "category" && !val.category) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["category"], message: "Choose the category this applies to" });
+    }
+    if (val.applies_to === "products" && (!val.products || val.products.length === 0)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["products"], message: "Select at least one product" });
     }
   });
 
@@ -138,7 +171,7 @@ export const stockAdjustSchema = (mode = "add") =>
 export const settingsSchema = z.object({
   store_name: z.string().trim().min(2, "Store name is required").max(120),
   tagline: z.string().trim().max(200).optional().or(z.literal("")),
-  contact_phone: mobileSchema,
+  contact_phone: mobileSchema.optional().or(z.literal("")),
   contact_email: z.string().trim().email("Enter a valid email").optional().or(z.literal("")),
   address: z.string().trim().max(400).optional().or(z.literal("")),
   currency_symbol: z.string().trim().max(4).optional(),
@@ -149,6 +182,8 @@ export const settingsSchema = z.object({
   default_tax_percent: z.coerce.number().min(0).max(100).optional(),
   delivery_eta_minutes: z.coerce.number().int().min(0).optional(),
   max_items_per_order: z.coerce.number().int().min(1).optional(),
+  max_delivery_distance_km: z.coerce.number().min(0).optional(),
+  apply_tax_on_delivery: z.boolean().optional(),
   upi_id: z.string().trim().max(80).optional().or(z.literal("")),
   upi_payee_name: z.string().trim().max(120).optional().or(z.literal("")),
   cod_enabled: z.boolean().optional(),
@@ -173,10 +208,12 @@ export function applyServerErrors(details, setError) {
 }
 
 /** Strip empty strings so DRF does not reject "" for numeric fields. */
-export function cleanPayload(values) {
+export function cleanPayload(values, { keepEmptyStrings = [] } = {}) {
+  const keepSet = new Set(keepEmptyStrings);
   const out = {};
   Object.entries(values).forEach(([key, value]) => {
-    if (value === "" || value === undefined || value === null) return;
+    if (value === undefined || value === null) return;
+    if (value === "" && !keepSet.has(key)) return;
     out[key] = value;
   });
   return out;

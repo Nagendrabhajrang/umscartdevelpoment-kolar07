@@ -14,12 +14,12 @@ import Skeleton, { SkeletonCard } from "../../components/common/Skeleton";
  * blank the page — a failed rail simply does not render.
  */
 export default function HomePage() {
-  const { settings } = useStore();
+  const { settings, dataVersion } = useStore();
 
-  const banners = useFetch(() => bannerService.getLive(), []);
-  const categories = useFetch(() => catalogService.getCategoryTree(), []);
-  const featured = useFetch(() => catalogService.getFeatured({ page_size: 12 }), []);
-  const newest = useFetch(() => catalogService.getProducts({ page_size: 12, ordering: "-created_at" }), []);
+  const banners = useFetch(() => bannerService.getLive(), [dataVersion]);
+  const categories = useFetch(() => catalogService.getCategoryTree(), [dataVersion]);
+  const featured = useFetch(() => catalogService.getFeatured({ page_size: 12 }), [dataVersion]);
+  const newest = useFetch(() => catalogService.getProducts({ page_size: 12, ordering: "-created_at" }), [dataVersion]);
   // The API cannot sort by discount_percent, so the savings rail is built from the
     // newest page and sorted here. Fetching 40 keeps the top 12 meaningful.
     const discounted = useFetch(
@@ -32,7 +32,7 @@ export default function HomePage() {
               .sort((a, b) => Number(b.discount_percent || 0) - Number(a.discount_percent || 0))
               .slice(0, 12),
           })),
-      [],
+      [dataVersion],
     );
 
   // Every live hero banner, in display order - the carousel cycles them all.
@@ -135,8 +135,8 @@ export default function HomePage() {
       <section className="container-page mt-10">
         <div className="grid gap-3 sm:grid-cols-3">
           {[
-            ["45-minute delivery", "Straight from the nearest store"],
-            ["Cash on delivery", "Pay when the bag is in your hand"],
+            [`${settings?.delivery_eta_minutes ?? 45}-minute delivery`, "Straight from the nearest store"],
+            [settings?.cod_enabled === false ? "Fast UPI checkout" : "Cash on delivery", settings?.cod_enabled === false ? "Scan & pay securely in seconds" : "Pay when the bag is in your hand"],
             ["Freshness promise", "Not happy? We refund that item"],
           ].map(([title, text]) => (
             <div key={title} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card transition-shadow hover:shadow-card-hover">
@@ -150,26 +150,47 @@ export default function HomePage() {
       {stripBanners.length ? (
         <section className="container-page mt-8">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {stripBanners.slice(0, 3).map((b) => (
-              <Link
-                key={b.id}
-                to={b.link_type === "coupon" ? "/products" : b.resolved_link || "/products"}
-                className="group flex overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow hover:shadow-card-hover"
-              >
-                {b.image_url ? (
-                  <img
-                    src={b.image_url}
-                    alt={b.alt_text || b.title}
-                    className="h-full w-28 shrink-0 object-cover"
-                    loading="lazy"
-                  />
-                ) : null}
-                <div className="flex min-w-0 flex-col justify-center p-3.5">
-                  <p className="truncate text-sm font-bold text-slate-900 group-hover:text-brand-700">{b.title}</p>
-                  {b.subtitle ? <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{b.subtitle}</p> : null}
-                </div>
-              </Link>
-            ))}
+            {stripBanners.slice(0, 3).map((b) => {
+              const dest = b.resolved_link || b.link_url || "/products";
+              const isExt = /^https?:\/\//i.test(dest);
+              const content = (
+                <>
+                  {b.image_url ? (
+                    <img
+                      src={b.image_url}
+                      alt={b.alt_text || b.title}
+                      className="h-full w-28 shrink-0 object-cover"
+                      loading="lazy"
+                    />
+                  ) : null}
+                  <div className="flex min-w-0 flex-col justify-center p-3.5">
+                    <p className="truncate text-sm font-bold text-slate-900 group-hover:text-brand-700">{b.title}</p>
+                    {b.subtitle ? <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">{b.subtitle}</p> : null}
+                  </div>
+                </>
+              );
+              return isExt ? (
+                <a
+                  key={b.id}
+                  href={dest}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => bannerService.registerClick(b.id)}
+                  className="group flex overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow hover:shadow-card-hover"
+                >
+                  {content}
+                </a>
+              ) : (
+                <Link
+                  key={b.id}
+                  to={dest}
+                  onClick={() => bannerService.registerClick(b.id)}
+                  className="group flex overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow hover:shadow-card-hover"
+                >
+                  {content}
+                </Link>
+              );
+            })}
           </div>
         </section>
       ) : null}
