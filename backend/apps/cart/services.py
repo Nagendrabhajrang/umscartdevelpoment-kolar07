@@ -561,11 +561,14 @@ FIRST_LOGIN_FREE_DELIVERY_NAME = "First-time login free delivery"
 
 
 def is_eligible_for_first_login_free_delivery(customer) -> bool:
-    """True when the customer holds an unused first-time login free delivery benefit."""
-    return bool(
-        customer is not None
-        and getattr(customer, "first_login_free_delivery", False)
-    )
+    """True when a newly logged-in customer has not yet placed a non-cancelled order."""
+    if customer is None or not getattr(customer, "first_login_free_delivery", False):
+        return False
+    from apps.orders.models import Order, OrderStatus
+
+    return not Order.objects.filter(customer_id=customer.id).exclude(
+        status=OrderStatus.CANCELLED
+    ).exists()
 
 
 # ---------------------------------------------------------------------------

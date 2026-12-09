@@ -1032,6 +1032,12 @@ def customer_email_change_verify_new_otp(
 def _ensure_customer_profile(user: User, *, first_login: bool = False) -> CustomerProfile:
     """Create or link the commerce ``Customer`` row on successful login."""
     from apps.customers.models import Customer
+    from apps.orders.models import Order, OrderStatus
+
+    def _has_prior_orders(cust_obj) -> bool:
+        return Order.objects.filter(customer_id=cust_obj.pk).exclude(
+            status=OrderStatus.CANCELLED
+        ).exists()
 
     now = timezone.now()
     existing = getattr(user, "customer_profile", None)
@@ -1040,7 +1046,11 @@ def _ensure_customer_profile(user: User, *, first_login: bool = False) -> Custom
         cust_had_login = cust.last_login_at is not None
         cust_updates = ["last_login_at", "updated_at"]
         cust.last_login_at = now
-        if (first_login or not cust_had_login) and not cust.first_login_free_delivery:
+        if (
+            (first_login or not cust_had_login)
+            and not cust.first_login_free_delivery
+            and not _has_prior_orders(cust)
+        ):
             cust.first_login_free_delivery = True
             cust_updates.append("first_login_free_delivery")
         if user.email and cust.email != user.email:
@@ -1085,7 +1095,11 @@ def _ensure_customer_profile(user: User, *, first_login: bool = False) -> Custom
         cust_had_login = customer.last_login_at is not None
         cust_updates = ["last_login_at", "updated_at"]
         customer.last_login_at = now
-        if (first_login or not cust_had_login) and not customer.first_login_free_delivery:
+        if (
+            (first_login or not cust_had_login)
+            and not customer.first_login_free_delivery
+            and not _has_prior_orders(customer)
+        ):
             customer.first_login_free_delivery = True
             cust_updates.append("first_login_free_delivery")
         if user.email and not customer.email:
