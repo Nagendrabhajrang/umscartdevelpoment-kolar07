@@ -14,6 +14,7 @@ import { useListPage } from "../../hooks/useListPage";
 import { useStore } from "../../context/StoreContext";
 import { useNotification } from "../../context/NotificationContext";
 import { bannerService } from "../../services/bannerService";
+import { catalogService } from "../../services/catalogService";
 import { formatDate, formatNumber } from "../../utils/format";
 import { BANNER_PLACEMENTS } from "../../utils/constants";
 
@@ -199,6 +200,8 @@ export default function BannersPage() {
       <Modal open={formOpen} onClose={() => setFormOpen(false)} title={editing ? `Edit ${editing.title}` : "New banner"} size="lg">
         <BannerForm
           banner={editing}
+          categories={categories}
+          products={products}
           onSaved={() => { setFormOpen(false); list.reload(); bumpDataVersion(); }}
           onCancel={() => setFormOpen(false)}
         />

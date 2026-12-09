@@ -29,6 +29,7 @@ export default function PromotionsPage() {
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [categories, setCategories] = useState([]);
+  const [products, setProducts] = useState([]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -106,7 +107,14 @@ export default function PromotionsPage() {
       header: "Discount",
       render: (r) => (
         <div>
-          <p className="text-xs font-bold text-emerald-700">{r.discount_label || (r.discount_type === "percentage" ? `${Number(r.discount_value)}% off` : formatMoney(r.discount_value))}</p>
+          <p className="text-xs font-bold text-emerald-700">
+            {r.discount_label ||
+              (r.discount_type === "percentage"
+                ? `${Number(r.discount_value)}% off`
+                : r.discount_type === "free_delivery"
+                  ? "Free delivery"
+                  : `${formatMoney(r.discount_value)} off`)}
+          </p>
           {Number(r.min_order_value) > 0 && (
             <p className="text-[11px] text-slate-500">Min {formatMoney(r.min_order_value)}</p>
           )}
@@ -203,8 +211,8 @@ export default function PromotionsPage() {
               options={[{ value: "", label: "Any state" }, { value: "true", label: "Active" }, { value: "false", label: "Inactive" }]}
               containerClassName="w-36" className="h-9" />
             <Select aria-label="Filter by discount type" value={list.filters.discount_type || ""} onChange={(e) => list.setFilter("discount_type", e.target.value)}
-              options={[{ value: "", label: "Any type" }, { value: "percentage", label: "Percentage" }, { value: "flat", label: "Flat" }]}
-              containerClassName="w-36" className="h-9" />
+              options={[{ value: "", label: "Any type" }, ...DISCOUNT_TYPES]}
+              containerClassName="w-40" className="h-9" />
           </>
         }
       />
@@ -226,6 +234,7 @@ export default function PromotionsPage() {
         <PromotionForm
           promotion={editing}
           categories={categories}
+          products={products}
           onSaved={() => { setFormOpen(false); list.reload(); loadSummary(); bumpDataVersion(); }}
           onCancel={() => setFormOpen(false)}
         />
