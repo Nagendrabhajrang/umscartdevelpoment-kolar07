@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import logo from "../../assets/usm-cart-logo.jpeg";
 
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminAuthService } from "../../services/adminAuthService";
@@ -315,9 +316,7 @@ export default function AdminLoginPage() {
     <div className="grid min-h-screen place-items-center bg-slate-100 px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-center gap-3">
-          <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-600 text-xl font-black text-white">
-            U
-          </span>
+          <img src={logo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
           <div>
             <p className="text-lg font-extrabold tracking-tight text-slate-900">USM Mart</p>
             <p className="text-xs font-medium text-slate-500">Store administration</p>

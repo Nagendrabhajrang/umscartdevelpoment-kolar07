@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   BarChart3, Boxes, Image, LayoutDashboard, Megaphone, Package,
-  Settings, ShoppingBag, Tag, Users, Wallet, Headphones, X, Store,
+  Settings, ShoppingBag, Tag, Users, Wallet, Headphones, X,
 } from "lucide-react";
 import clsx from "clsx";
+import logo from "../../assets/usm-cart-logo.jpeg";
 import { useStore } from "../../context/StoreContext";
 import { orderService } from "../../services/orderService";
 import { paymentService } from "../../services/paymentService";
@@ -133,9 +134,7 @@ export default function Sidebar({ open, onClose }) {
         aria-label="Dashboard navigation"
       >
         <div className="flex h-14 items-center gap-2 border-b border-slate-200 px-4">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white">
-            <Store className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <img src={logo} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-extrabold text-slate-900">{settings?.store_name || "USM Mart"}</p>
             <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Admin console</p>
