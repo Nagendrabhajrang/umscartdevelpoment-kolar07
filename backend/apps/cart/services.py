@@ -648,19 +648,11 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
     else:
         delivery = calculate_delivery_charge(discounted_subtotal, settings_obj)
 
-    packaging = round_money(settings_obj.packaging_charge)
+    packaging = Decimal("0.00")
     delivery_charge = round_money(delivery["delivery_charge"])
+    tax_amount = Decimal("0.00")
 
-    tax_base = discounted_subtotal
-    if settings_obj.apply_tax_on_delivery:
-        tax_base += delivery_charge
-    tax_amount = round_money(
-        tax_base * round_money(settings_obj.default_tax_percent) / Decimal("100")
-    )
-
-    grand_total = round_money(
-        discounted_subtotal + delivery_charge + packaging + tax_amount
-    )
+    grand_total = round_money(discounted_subtotal + delivery_charge)
 
     from apps.store_settings.selectors import today_holiday
 
@@ -689,7 +681,7 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
         "free_delivery_threshold": str(delivery["free_delivery_threshold"]),
         "amount_to_free_delivery": str(delivery["amount_to_free_delivery"]),
         "packaging_charge": str(packaging),
-        "tax_percent": str(round_money(settings_obj.default_tax_percent)),
+        "tax_percent": "0.00",
         "tax_amount": str(tax_amount),
         "grand_total": str(grand_total),
         "minimum_order_value": str(round_money(settings_obj.minimum_order_value)),

@@ -297,8 +297,8 @@ class Command(BaseCommand):
         settings_obj.free_delivery_threshold = Decimal("499.00")
         settings_obj.minimum_order_value = Decimal("99.00")
         settings_obj.delivery_eta_minutes = 45
-        settings_obj.default_tax_percent = Decimal("5.00")
-        settings_obj.packaging_charge = Decimal("5.00")
+        settings_obj.default_tax_percent = Decimal("0.00")
+        settings_obj.packaging_charge = Decimal("0.00")
         settings_obj.order_prefix = "USM"
         settings_obj.upi_id = "usmmart@okhdfcbank"
         settings_obj.upi_payee_name = "USM Mart"

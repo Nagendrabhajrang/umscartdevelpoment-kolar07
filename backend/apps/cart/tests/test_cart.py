@@ -243,7 +243,7 @@ class CartPricingTests(TestCase):
         summary = build_cart_summary(get_or_create_active_cart(self.customer))
         self.assertEqual(Decimal(summary["delivery_charge"]), Decimal("15.00"))
 
-    def test_packaging_and_tax_are_added_to_grand_total(self):
+    def test_packaging_and_tax_are_excluded_from_grand_total(self):
         make_store(
             delivery_charge=Decimal("0.00"),
             free_delivery_threshold=Decimal("0.00"),
@@ -253,9 +253,9 @@ class CartPricingTests(TestCase):
         product = make_product(quantity=50, mrp=Decimal("100"), selling_price=Decimal("100"))
         add_to_cart(self.customer, product, quantity=1)
         summary = build_cart_summary(get_or_create_active_cart(self.customer))
-        self.assertEqual(Decimal(summary["tax_amount"]), Decimal("5.00"))
-        self.assertEqual(Decimal(summary["packaging_charge"]), Decimal("10.00"))
-        self.assertEqual(Decimal(summary["grand_total"]), Decimal("115.00"))
+        self.assertEqual(Decimal(summary["tax_amount"]), Decimal("0.00"))
+        self.assertEqual(Decimal(summary["packaging_charge"]), Decimal("0.00"))
+        self.assertEqual(Decimal(summary["grand_total"]), Decimal("100.00"))
 
     def test_minimum_order_value_creates_issue(self):
         make_store(minimum_order_value=Decimal("500.00"),

@@ -750,10 +750,10 @@ export default function CheckoutPage() {
                 </div>
               ) : (
                 <>
-                  <div className="flex gap-2">
+                  <div className="flex items-start gap-2">
                     <Input
                       aria-label="Coupon code"
-                      placeholder="Coupon code"
+                      placeholder="Enter coupon code"
                       value={coupon}
                       onChange={(e) => {
                         setCoupon(e.target.value.toUpperCase());
@@ -765,9 +765,14 @@ export default function CheckoutPage() {
                           applyCoupon();
                         }
                       }}
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                     />
-                    <Button variant="secondary" loading={couponBusy} onClick={() => applyCoupon()}>
+                    <Button
+                      variant="secondary"
+                      loading={couponBusy}
+                      onClick={() => applyCoupon()}
+                      className="h-11 shrink-0 px-4"
+                    >
                       Apply
                     </Button>
                   </div>
@@ -775,7 +780,7 @@ export default function CheckoutPage() {
                     <p className="mt-1.5 text-[11px] font-semibold text-rose-600">{couponError}</p>
                   ) : null}
                   {availableCoupons.length > 0 ? (
-                    <div className="mt-2 space-y-1">
+                    <div className="mt-2.5 space-y-1.5">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                         Available coupons
                       </p>
@@ -791,7 +796,7 @@ export default function CheckoutPage() {
                                 ? `${c.discount_label} · Min order ${formatMoney(c.min_order_value)}`
                                 : c.discount_label
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
+                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2.5 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
                           >
                             <span>{c.code}</span>
                             <span className="font-normal text-brand-700">· {c.discount_label}</span>
@@ -804,7 +809,7 @@ export default function CheckoutPage() {
               )}
             </div>
 
-            <dl className="mt-3 space-y-2 text-sm">
+            <dl className="mt-4 space-y-2.5 text-sm">
               <Row label="MRP total" value={formatMoney(preview.mrp_total)} muted />
               <Row label="Product savings" value={`− ${formatMoney(preview.product_savings)}`} positive />
               <Row label="Item subtotal" value={formatMoney(preview.subtotal)} />
@@ -828,8 +833,6 @@ export default function CheckoutPage() {
                 value={preview.is_free_delivery ? "FREE" : formatMoney(preview.delivery_charge)}
                 positive={preview.is_free_delivery}
               />
-              <Row label="Packaging" value={formatMoney(preview.packaging_charge)} />
-              <Row label={`Taxes (${preview.tax_percent}%)`} value={formatMoney(preview.tax_amount)} />
               <div className="h-px bg-slate-200" />
               <Row label="To pay" value={formatMoney(preview.grand_total)} bold />
             </dl>

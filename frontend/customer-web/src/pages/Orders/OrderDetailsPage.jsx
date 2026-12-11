@@ -336,15 +336,6 @@ export default function OrderDetailsPage() {
                 <Row label="Discount" value={`− ${formatMoney(order.discount_amount)}`} positive />
               ) : null}
               <Row label="Delivery" value={Number(order.delivery_charge) > 0 ? formatMoney(order.delivery_charge) : "FREE"} />
-              {Number(order.packaging_charge) > 0 ? (
-                <Row label="Packaging" value={formatMoney(order.packaging_charge)} />
-              ) : null}
-              {Number(order.tax_amount) > 0 ? (
-                <Row
-                  label={order.items?.[0]?.tax_percent ? `Taxes (${order.items[0].tax_percent}%)` : "Taxes"}
-                  value={formatMoney(order.tax_amount)}
-                />
-              ) : null}
               <div className="h-px bg-slate-200" />
               <Row label="Total" value={formatMoney(order.grand_total)} bold />
             </dl>

@@ -259,7 +259,7 @@ export default function CartPage() {
                 </div>
               ) : (
                 <>
-                  <div className="flex gap-2">
+                  <div className="flex items-start gap-2">
                     <Input
                       aria-label="Coupon code"
                       placeholder="Enter coupon code"
@@ -274,12 +274,13 @@ export default function CartPage() {
                           handleApplyCoupon();
                         }
                       }}
-                      className="flex-1"
+                      className="min-w-0 flex-1"
                     />
                     <Button
                       variant="secondary"
                       loading={couponBusy}
                       onClick={() => handleApplyCoupon()}
+                      className="h-11 shrink-0 px-4"
                     >
                       Apply
                     </Button>
@@ -288,7 +289,7 @@ export default function CartPage() {
                     <p className="mt-1.5 text-[11px] font-semibold text-rose-600">{couponError}</p>
                   ) : null}
                   {availableCoupons.length > 0 ? (
-                    <div className="mt-2 space-y-1">
+                    <div className="mt-2.5 space-y-1.5">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                         Available coupons
                       </p>
@@ -304,7 +305,7 @@ export default function CartPage() {
                                 ? `${c.discount_label} · Min order ${formatMoney(c.min_order_value)}`
                                 : c.discount_label
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
+                            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-brand-300 bg-brand-50/70 px-2.5 py-1 text-[11px] font-bold text-brand-800 transition hover:bg-brand-100"
                           >
                             <span>{c.code}</span>
                             <span className="font-normal text-brand-700">· {c.discount_label}</span>
@@ -333,12 +334,7 @@ export default function CartPage() {
                       0
                   );
               const discountAmt = Number(summary?.discount_amount ?? 0);
-              const packagingAmt = Number(summary?.packaging_charge ?? 0);
-              const taxAmt = Number(summary?.tax_amount ?? 0);
-              const estimatedTotal =
-                summary?.grand_total != null
-                  ? Number(summary.grand_total)
-                  : Math.max(0, subtotalNum - discountAmt) + deliveryFee + packagingAmt + taxAmt;
+              const estimatedTotal = Math.max(0, subtotalNum - discountAmt) + deliveryFee;
               const deliveryLabel = firstOrderFree
                 ? "Delivery (1st order offer)"
                 : summary?.applied_promotion?.free_delivery
@@ -354,7 +350,7 @@ export default function CartPage() {
 
               return (
                 <>
-                  <dl className="mt-3 space-y-2 text-sm">
+                  <dl className="mt-4 space-y-2.5 text-sm">
                     <Row label={`Subtotal (MRP)`} value={formatMoney(cart.mrp_total)} muted />
                     <Row label="Product savings" value={`− ${formatMoney(cart.savings)}`} positive />
                     <Row label="Subtotal" value={formatMoney(cart.subtotal)} />
@@ -374,13 +370,7 @@ export default function CartPage() {
                       value={quoteFree || deliveryFee === 0 ? "FREE" : formatMoney(deliveryFee)}
                       positive={quoteFree || deliveryFee === 0}
                     />
-                    {packagingAmt > 0 && (
-                      <Row label="Packaging" value={formatMoney(packagingAmt)} />
-                    )}
-                    {taxAmt > 0 && (
-                      <Row label={`Taxes (${summary?.tax_percent ?? 0}%)`} value={formatMoney(taxAmt)} />
-                    )}
-                    <div className="h-px bg-slate-100" />
+                    <div className="h-px bg-slate-200" />
                     <Row label="To pay" value={formatMoney(estimatedTotal)} bold />
                   </dl>
 
@@ -431,22 +421,15 @@ export default function CartPage() {
               );
             })()}
 
-            <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
-              {isAuthenticated
-                ? "You pay cash when the order arrives."
-                : "Sign in with your email OTP — first-time login gets FREE delivery!"}
-            </p>
+            {!isAuthenticated ? (
+              <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
+                Sign in with your email OTP — first-time login gets FREE delivery!
+              </p>
+            ) : null}
 
             <Link to="/products" className="mt-3 block text-center text-sm font-semibold text-brand-700 hover:underline">
               Continue shopping
             </Link>
-          </div>
-
-          <div className="mt-3 rounded-2xl border border-dashed border-brand-300 bg-brand-50/60 p-3.5">
-            <p className="text-xs font-bold text-brand-900">Cash on delivery</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-brand-800/80">
-              Pay the delivery partner when your order arrives. Keep exact change handy.
-            </p>
           </div>
         </aside>
       </div>
