@@ -25,13 +25,14 @@ import re
 
 import requests
 from django.conf import settings
-from django.core.cache import cache
+from django.db import IntegrityError, transaction
+
+from apps.authentication.models import ConsumedWidgetToken
 
 from common.exceptions import BusinessRuleError, ValidationError
 
 logger = logging.getLogger("apps.authentication.msg91")
 
-USED_TOKEN_TTL_SECONDS = 60 * 60 * 24  # 24 hours replay protection
 PLACEHOLDER_TOKENS = {"", "{token}", "<token>", "your-token-auth"}
 
 
@@ -202,8 +203,7 @@ def verify_widget_access_token(
         )
 
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-    replay_key = f"msg91:used_token:{token_hash}"
-    if cache.get(replay_key):
+    if ConsumedWidgetToken.objects.filter(token_hash=token_hash).exists():
         raise ValidationError(
             message="This verification code has already been used. Request a new one.",
             code="otp_already_used",
@@ -288,7 +288,16 @@ def verify_widget_access_token(
             code="otp_invalid",
         )
 
-    cache.set(replay_key, True, timeout=USED_TOKEN_TTL_SECONDS)
+    # Database uniqueness coordinates workers and prevents concurrent replay.
+    # A savepoint keeps the caller's transaction usable after a conflict.
+    try:
+        with transaction.atomic():
+            ConsumedWidgetToken.objects.create(token_hash=token_hash)
+    except IntegrityError as exc:
+        raise ValidationError(
+            message="This verification code has already been used. Request a new one.",
+            code="otp_already_used",
+        ) from exc
     return {
         "verified": True,
         "phones": sorted(phones),

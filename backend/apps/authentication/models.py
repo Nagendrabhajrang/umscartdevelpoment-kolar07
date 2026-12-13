@@ -136,3 +136,12 @@ class OTPThrottle(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["scope", "key"], name="throttle_scope_key_idx")]
+
+
+class ConsumedWidgetToken(models.Model):
+    """One-way fingerprints of used MSG91 tokens, coordinated across workers."""
+    token_hash = models.CharField(max_length=64, unique=True)
+    consumed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "auth_consumed_widget_token"

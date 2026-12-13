@@ -323,3 +323,51 @@ class Msg91WidgetAuthTests(TestCase):
         self.assertEqual(r4.data["user"]["email"], new_email)
 
 
+
+
+@override_settings(MSG91_OTP_ENABLED=True, MSG91_AUTH_KEY=SERVER_AUTH_KEY)
+class WidgetReplayPersistenceTests(TestCase):
+    @patch("apps.authentication.services.msg91_service.requests.post")
+    def test_replay_stays_blocked_after_cache_is_cleared(self, mock_post):
+        from apps.authentication.services.msg91_service import verify_widget_access_token
+        from apps.authentication.models import ConsumedWidgetToken
+        from common.exceptions import ValidationError
+
+        mock_post.return_value = _mock_msg91_ok(CUSTOMER_EMAIL)
+        verify_widget_access_token(access_token="replay-test-token", expected_email=CUSTOMER_EMAIL)
+        self.assertNotEqual(ConsumedWidgetToken.objects.get().token_hash, "replay-test-token")
+        cache.clear()
+        with self.assertRaises(ValidationError) as error:
+            verify_widget_access_token(access_token="replay-test-token", expected_email=CUSTOMER_EMAIL)
+        self.assertEqual(error.exception.code, "otp_already_used")
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("apps.authentication.services.msg91_service.requests.post")
+    def test_identity_mismatch_does_not_consume_token(self, mock_post):
+        from apps.authentication.services.msg91_service import verify_widget_access_token
+        from apps.authentication.models import ConsumedWidgetToken
+        from common.exceptions import ValidationError
+
+        mock_post.return_value = _mock_msg91_ok(CUSTOMER_EMAIL)
+        with self.assertRaises(ValidationError):
+            verify_widget_access_token(access_token="mismatch-test-token", expected_email="wrong@example.com")
+        self.assertFalse(ConsumedWidgetToken.objects.exists())
+        result = verify_widget_access_token(access_token="mismatch-test-token", expected_email=CUSTOMER_EMAIL)
+        self.assertTrue(result["verified"])
+
+    @patch("apps.authentication.services.msg91_service.requests.post")
+    def test_unique_constraint_rejects_race_after_precheck(self, mock_post):
+        from apps.authentication.models import ConsumedWidgetToken
+        from apps.authentication.services.msg91_service import verify_widget_access_token
+        from common.exceptions import ValidationError
+        from hashlib import sha256
+
+        token = "simulated-race-token"
+        ConsumedWidgetToken.objects.create(token_hash=sha256(token.encode()).hexdigest())
+        mock_post.return_value = _mock_msg91_ok(CUSTOMER_EMAIL)
+        with patch.object(ConsumedWidgetToken.objects, "filter") as precheck:
+            precheck.return_value.exists.return_value = False
+            with self.assertRaises(ValidationError) as error:
+                verify_widget_access_token(access_token=token, expected_email=CUSTOMER_EMAIL)
+        self.assertEqual(error.exception.code, "otp_already_used")
+        self.assertEqual(ConsumedWidgetToken.objects.count(), 1)
