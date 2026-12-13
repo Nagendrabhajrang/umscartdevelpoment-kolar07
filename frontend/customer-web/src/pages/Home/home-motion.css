@@ -1,0 +1,43 @@
+/* Effects are scoped to the storefront home so catalogue and checkout stay unchanged. */
+.home-experience {
+  background: radial-gradient(ellipse at 87% 14%, #eaf9ef 0, transparent 34%),
+    radial-gradient(ellipse at 4% 48%, #f1faf1 0, transparent 32%);
+}
+.home-experience .section-title { letter-spacing: -.025em; }
+.home-experience .home-category {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform .32s cubic-bezier(.2,.7,.2,1), box-shadow .32s ease, background .32s ease;
+}
+.home-experience .home-category > span:first-child {
+  background: linear-gradient(145deg, #f2fdf4, #e3f5e9);
+  transition: transform .35s ease, box-shadow .35s ease;
+}
+.home-experience .home-product-rail .snap-start > div {
+  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.home-experience .home-product-rail .snap-start > div:focus-within {
+  border-color: #86efac;
+  box-shadow: 0 10px 28px -15px #15803d80;
+}
+.home-hero-art { position: absolute; inset: 0 3% 0 52%; overflow: hidden; pointer-events: none; }
+.home-hero-orbit { position: absolute; border: 1px solid #ffffff35; border-radius: 50%; }
+.home-hero-orbit-one { width: 280px; height: 280px; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #ffffff0d; }
+.home-hero-orbit-two { width: 220px; height: 220px; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #ffffff0c; }
+.home-hero-basket { position: absolute; width: 215px; left: 50%; top: 50%; margin: -99px 0 0 -108px; filter: drop-shadow(0 18px 15px #003b2540); animation: home-float 5s ease-in-out infinite; }
+.home-hero-spark { position: absolute; color: #d9ffb8; font-size: 24px; animation: home-twinkle 3s ease-in-out infinite; }
+.home-hero-spark-one { top: 18%; left: 17%; }
+.home-hero-spark-two { right: 15%; bottom: 17%; animation-delay: -1.5s; }
+@keyframes home-float { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+@keyframes home-twinkle { 0%, 100% { opacity: .55; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@media (hover: hover) and (pointer: fine) {
+  .home-experience .home-category:hover { transform: perspective(600px) rotateX(4deg) translateY(-5px); box-shadow: 0 14px 25px -14px #15803d70; background: #fbfffc; }
+  .home-experience .home-category:hover > span:first-child { transform: translateZ(12px) scale(1.07); box-shadow: 0 7px 15px -8px #16a34a80; }
+  .home-experience .home-product-rail .snap-start > div:hover { transform: translateY(-4px); border-color: #bbf7d0; box-shadow: 0 14px 24px -15px #16653480; }
+}
+@media (max-width: 639px) { .home-hero-art { opacity: .22; inset: 0 -18% 0 40%; } .home-hero-basket { width: 175px; margin: -80px 0 0 -88px; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-basket, .home-hero-spark { animation: none; }
+  .home-experience .home-category:hover, .home-experience .home-category:hover > span:first-child,
+  .home-experience .home-product-rail .snap-start > div:hover { transform: none; }
+}

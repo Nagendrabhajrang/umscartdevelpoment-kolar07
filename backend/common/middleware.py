@@ -30,7 +30,7 @@ class RequestLoggingMiddleware:
             logger.info(
                 "%s %s -> %s (%0.1f ms) ip=%s rid=%s",
                 request.method,
-                request.get_full_path(),
+                request.path,  # Do not log query strings containing personal data.
                 getattr(response, "status_code", "-"),
                 duration_ms,
                 _client_ip(request),
@@ -66,6 +66,10 @@ class ClientScopedSessionMiddleware(SessionMiddleware):
     CLIENT_HEADER = "X-Client"
 
     def _cookie_name(self, request) -> str:
+        # Browser <img> and links cannot set X-Client. These specific staff-only
+        # proof URLs therefore select the admin cookie before authentication.
+        if request.path_info.startswith("/api/v1/payments/secure-proofs/"):
+            return self.ADMIN_COOKIE_NAME
         client = (request.META.get("HTTP_X_CLIENT") or "").strip().lower()
         if client == "admin":
             return self.ADMIN_COOKIE_NAME

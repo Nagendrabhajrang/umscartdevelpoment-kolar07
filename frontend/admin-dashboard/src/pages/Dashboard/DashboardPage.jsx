@@ -20,6 +20,7 @@ import { promotionService } from "../../services/promotionService";
 import { useStore } from "../../context/StoreContext";
 import { compactMoney, formatMoney, formatNumber, timeAgo, titleCase } from "../../utils/format";
 import { ORDER_STATUS_LABELS } from "../../utils/constants";
+import "./dashboard-visuals.css";
 
 /**
  * Dashboard.
@@ -122,26 +123,38 @@ export default function DashboardPage() {
     : [];
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Live figures from the store API. Refreshed {timeAgo(new Date().toISOString())}.
-          </p>
+    <div className="dashboard-experience space-y-5">
+      {/* A visual overview, with the same live data and refresh control. */}
+      <header className="dashboard-hero">
+        <div className="dashboard-hero-glow dashboard-hero-glow-one" aria-hidden="true" />
+        <div className="dashboard-hero-glow dashboard-hero-glow-two" aria-hidden="true" />
+        <div className="dashboard-hero-copy">
+          <p className="dashboard-eyebrow"><span aria-hidden="true" /> USM MART / ADMIN</p>
+          <h1>Store overview<span>.</span></h1>
+          <p>Your business, at a glance. Explore orders, inventory and customers in one place.</p>
+          <div className="dashboard-hero-actions">
+            <Link to="/orders" className="dashboard-hero-primary">View orders <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+            <Button className="dashboard-refresh" variant="outline" size="sm" onClick={() => { setReloadKey((k) => k + 1); bumpDataVersion(); }}
+              leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}>
+              Refresh data
+            </Button>
+          </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { setReloadKey((k) => k + 1); bumpDataVersion(); }}
-          leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />}>
-          Refresh
-        </Button>
-      </div>
+        <div className="dashboard-hero-art" aria-hidden="true">
+          <span className="dashboard-orbit dashboard-orbit-one" />
+          <span className="dashboard-orbit dashboard-orbit-two" />
+          <div className="dashboard-art-tile"><ShoppingBag size={39} strokeWidth={1.45} /></div>
+          <span className="dashboard-art-spark dashboard-art-spark-one">✦</span>
+          <span className="dashboard-art-spark dashboard-art-spark-two">✧</span>
+        </div>
+      </header>
+      <div className="dashboard-section-heading"><div><p>THE BIG PICTURE</p><h2>Business snapshot</h2></div><span>Store metrics</span></div>
 
       {/* KPI row */}
       {loading && !orderStats ? (
         <StatSkeleton count={4} />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="dashboard-kpi-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Total revenue"
             value={orderStats ? compactMoney(orderStats.total_revenue) : "—"}
@@ -175,7 +188,7 @@ export default function DashboardPage() {
 
       {/* Second KPI row */}
       {!loading && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="dashboard-kpi-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Delivered"
             value={orderStats ? formatNumber(orderStats.delivered_orders) : "—"}
@@ -208,7 +221,8 @@ export default function DashboardPage() {
       )}
 
       {/* Charts */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <div className="dashboard-section-heading"><div><p>YOUR PERFORMANCE</p><h2>Activity & insights</h2></div></div>
+      <div className="dashboard-panels grid grid-cols-1 gap-3 lg:grid-cols-3">
         <section className="card p-4 lg:col-span-2">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Orders by status</h2>
@@ -241,7 +255,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Tables */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <div className="dashboard-panels grid grid-cols-1 gap-3 lg:grid-cols-3">
         <section className="card p-4 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Recent orders</h2>
@@ -321,7 +335,8 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick links */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="dashboard-section-heading"><div><p>KEEP THINGS MOVING</p><h2>Quick actions</h2></div></div>
+      <div className="dashboard-quick grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { to: "/products", label: "Add a product", icon: Package, text: "Create or edit catalog items" },
           { to: "/inventory", label: "Update stock", icon: Boxes, text: "Add or remove quantity" },

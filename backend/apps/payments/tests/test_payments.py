@@ -432,3 +432,54 @@ class UpiPaymentTests(TestCase):
         matched = list(list_payments({"search": "upi.buyer@example.com"}))
         self.assertEqual([p.id for p in matched], [payment.id])
 
+
+
+class ScreenshotUploadDisabledTests(APITestCase):
+    def setUp(self):
+        from common.tests.factories import make_order
+        self.customer = make_customer()
+        self.order = make_order(self.customer)
+        self.payment = Payment.objects.create(order=self.order, customer=self.customer, payment_method="upi", amount=Decimal("25.00"))
+        self.url = f"/api/v1/payments/{self.payment.pk}/submit-proof/"
+
+    def test_file_upload_is_rejected_without_changing_payment(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        picture = SimpleUploadedFile("payment.png", b"fake image", content_type="image/png")
+        response = self.client.post(self.url, {"transaction_reference": "123456789", "payment_proof": picture}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"]["code"], "payment_upload_disabled")
+        self.payment.refresh_from_db()
+        self.assertFalse(self.payment.payment_proof)
+        self.assertFalse(self.payment.transaction_id)
+        self.assertFalse(self.payment.verifications.exists())
+
+    def test_file_alias_is_rejected_and_reference_only_works(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.client.post(self.url, {"transaction_reference": "123456789", "photo": SimpleUploadedFile("p.png", b"abc")}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post(self.url, {"transaction_reference": "123456789"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.transaction_id, "123456789")
+        self.assertFalse(self.payment.payment_proof)
+        self.assertFalse(self.payment.verifications.exclude(proof_file="").exists())
+
+    def test_service_rejects_direct_uploads(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        with self.assertRaises(BusinessRuleError) as error:
+            submit_payment_proof(self.payment, transaction_reference="123456789", proof=SimpleUploadedFile("p.png", b"abc"))
+        self.assertEqual(error.exception.code, "payment_upload_disabled")
+
+    def test_signed_in_customer_can_submit_reference_but_not_screenshot(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.accounts.models import CustomerProfile, User
+        user = User.objects.create_user(email="payment-owner@example.com")
+        CustomerProfile.objects.create(user=user, customer=self.customer)
+        self.client.force_authenticate(user=user)
+        response = self.client.post(self.url, {"transaction_reference": "123456789", "payment_proof": SimpleUploadedFile("p.png", b"abc")}, format="multipart")
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post(self.url, {"transaction_reference": "123456789"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.transaction_id, "123456789")
+        self.assertFalse(self.payment.payment_proof)

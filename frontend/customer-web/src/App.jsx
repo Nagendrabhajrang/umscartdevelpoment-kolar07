@@ -27,7 +27,6 @@ const LoginPage = lazy(() => import("./pages/Login/LoginPage"));
 const ProfilePage = lazy(() => import("./pages/Profile/ProfilePage"));
 const AddressesPage = lazy(() => import("./pages/Addresses/AddressesPage"));
 const WishlistPage = lazy(() => import("./pages/Wishlist/WishlistPage"));
-const OrderLookupPage = lazy(() => import("./pages/Orders/OrderLookupPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFound/NotFoundPage"));
 
 function Fallback() {
@@ -80,8 +79,8 @@ export default function App() {
                         <Route path="search" element={<SearchPage />} />
                         <Route path="cart" element={<CartPage />} />
                         <Route path="login" element={<LoginPage />} />
-                        {/* Order lookup by number + mobile: no account needed. */}
-                        <Route path="track" element={<OrderLookupPage />} />
+                        {/* Account-based order tracking avoids exposing personal order details. */}
+                        <Route path="track" element={<Navigate to="/orders" replace />} />
                         <Route path="help" element={<HelpPage />} />
                         {/* /support was the old ticket page; keep the URL working. */}
                         <Route path="support" element={<HelpPage />} />

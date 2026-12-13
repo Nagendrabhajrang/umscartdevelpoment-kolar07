@@ -15,13 +15,18 @@ const KEY_STORAGE = "ums.guestCartKey";
 /* Survives a localStorage that refuses writes (private mode, quota, blocked). */
 let memoryKey = null;
 
+const SECURE_KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function randomKey() {
-  try {
-    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  } catch {
-    /* older browser - fall through */
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  if (!globalThis.crypto?.getRandomValues) {
+    throw new Error("A secure browser connection is required to use the cart.");
   }
-  return `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const h = Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 /** The stable basket key for this browser. Created on first use. */
@@ -40,7 +45,7 @@ export function getGuestKey() {
 
   try {
     let key = localStorage.getItem(KEY_STORAGE);
-    if (!key || key.length < 8) {
+    if (!key || !SECURE_KEY.test(key)) {
       key = randomKey();
       localStorage.setItem(KEY_STORAGE, key);
     }

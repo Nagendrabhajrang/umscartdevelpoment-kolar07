@@ -1,4 +1,4 @@
-import { get, postMultipart } from "./api";
+import { get, post } from "./api";
 
 /**
  * UPI payments (customer side).
@@ -8,17 +8,17 @@ import { get, postMultipart } from "./api";
  * statement in the console and approves or rejects it.
  *
  *   GET  /payments/{id}/upi-details/   -> what to show on screen
- *   POST /payments/{id}/submit-proof/  -> transaction reference + screenshot
+ *   POST /payments/{id}/submit-proof/  -> transaction reference only
  */
 export const paymentService = {
   upiDetails: (paymentId) => get(`/payments/${paymentId}/upi-details/`),
 
   /**
-   * `fields` is { transaction_reference, payer_name?, upi_id?, notes?, proof? }
-   * and is sent as multipart because `proof` may be a screenshot file.
+   * `fields` is { transaction_reference, payer_name?, upi_id?, notes? }.
+   * Screenshots are not accepted.
    */
   submitProof: (paymentId, fields) =>
-    postMultipart(`/payments/${paymentId}/submit-proof/`, fields),
+    post(`/payments/${paymentId}/submit-proof/`, fields),
 };
 
 /**

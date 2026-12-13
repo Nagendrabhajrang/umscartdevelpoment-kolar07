@@ -22,10 +22,12 @@ from apps.inventory.serializers import (
     StockUpdateSerializer,
     TrackInventorySerializer,
 )
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.views import BaseModelViewSet, BaseReadOnlyViewSet
 
 
 class StockViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """Read stock levels and perform audited adjustments."""
 
     http_method_names = ["get", "post", "patch", "head", "options"]
@@ -187,6 +189,7 @@ class StockViewSet(BaseModelViewSet):
 
 
 class InventoryLogViewSet(BaseReadOnlyViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """Read-only audit trail of stock movements."""
 
     filterset_class = InventoryLogFilter

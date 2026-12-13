@@ -249,7 +249,7 @@ function PaymentsTab({ settings, onError }) {
           <input type="checkbox" {...register("upi_enabled")} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
           <span>
             <span className="block text-sm font-semibold text-slate-900">UPI</span>
-            <span className="block text-[11px] text-slate-500">Customers scan your QR and upload proof</span>
+            <span className="block text-[11px] text-slate-500">Customers pay by UPI and submit a transaction ID</span>
           </span>
         </label>
         <label className="flex items-start gap-2 rounded-lg border border-slate-200 p-3">

@@ -30,11 +30,14 @@ from apps.orders.serializers import (
 )
 from apps.payments.serializers import PaymentSerializer
 from apps.payments.selectors import get_payment_for_order
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.identity import resolve_customer
 from common.views import BaseModelViewSet
 
 
 class CheckoutView(APIView):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"post"}
     """Place an order from the caller's active cart."""
 
     @extend_schema(
@@ -326,6 +329,8 @@ class CheckoutPreviewView(APIView):
 
 
 class MyOrdersView(APIView):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"get"}
     """The caller's order history."""
 
     @extend_schema(responses={200: OrderListSerializer(many=True)}, tags=["Orders"])
@@ -339,6 +344,8 @@ class MyOrdersView(APIView):
 
 
 class OrderViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"list", "retrieve", "cancel", "history", "reorder"}
     """Full order lifecycle API."""
 
     filterset_class = OrderFilter

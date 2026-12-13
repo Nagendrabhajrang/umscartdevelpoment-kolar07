@@ -24,6 +24,7 @@ from apps.cart.serializers import (
     UpdateCartItemSerializer,
 )
 from apps.catalog.services import get_product_or_404
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.exceptions import BusinessRuleError
 from common.identity import resolve_customer
 from common.views import BaseReadOnlyViewSet
@@ -294,6 +295,7 @@ class CartMergeView(APIView):
 # Admin/back-office carts
 # ---------------------------------------------------------------------------
 class CartViewSet(BaseReadOnlyViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """Administrative read access to carts (all customers)."""
 
     filterset_class = CartFilter

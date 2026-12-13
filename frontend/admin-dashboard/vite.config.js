@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 // The Django API runs on :8000 during development. Proxying /api keeps the
 // browser on one origin, so no CORS configuration is needed locally.
 export default defineConfig({
+  // Set VITE_ADMIN_BASE_PATH=/console/ when building for a single-domain deployment.
+  base: process.env.VITE_ADMIN_BASE_PATH || "/",
   plugins: [react()],
   server: {
     port: 5174,

@@ -1,0 +1,63 @@
+# TEMPLATE ONLY — substitute YOUR_DOMAIN, validate, then obtain HTTPS with certbot.
+# See deployment/HOSTINGER_SINGLE_DOMAIN.md before enabling. Requires nginx 1.18+.
+# Avoid logging query strings, which can contain personal information.
+log_format ums_safe '$remote_addr - $request_method $uri $status $body_bytes_sent $request_time';
+limit_req_zone $binary_remote_addr zone=ums_auth_single:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=ums_api_single:10m rate=20r/s;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name YOUR_DOMAIN;
+    client_max_body_size 10m;
+    root /home/ums_mart/frontend/customer-web/dist;
+    access_log /var/log/nginx/ums_mart_access.log ums_safe;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    index index.html;
+
+    # Certbot will add HTTPS and HTTP -> HTTPS redirection. Do not accept real
+    # data before HTTPS has been configured and tested.
+    location ^~ /.well-known/acme-challenge/ { root /var/www/html; }
+    location ~ /\. { deny all; }
+
+    location ^~ /media/payments/ { return 404; }
+    location ~* ^/media/(catalog/|banners/|store/).+\.(png|jpe?g|webp|gif)$ {
+        root /home/ums_mart/backend;
+        add_header X-Content-Type-Options nosniff always;
+        try_files $uri =404;
+    }
+    location /media/ { return 404; }
+    location /static/ {
+        alias /home/ums_mart/backend/staticfiles/;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    # Apply a stricter per-IP budget to login, OTP and password reset endpoints.
+    location ~ ^/api/(customer/(send-otp|resend-otp|verify-otp)/|admin/(login|verify-mfa|resend-mfa-otp|forgot-password|verify-reset-otp|reset-password)/) {
+        limit_req zone=ums_auth_single burst=10 nodelay;
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    location /api/ {
+        limit_req zone=ums_api_single burst=40 nodelay;
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    location = /health/ {
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    location = /console { return 301 /console/; }
+    location ^~ /console/assets/ {
+        alias /home/ums_mart/frontend/admin-dashboard/dist/assets/;
+        try_files $uri =404;
+    }
+    location ^~ /console/ {
+        alias /home/ums_mart/frontend/admin-dashboard/dist/;
+        try_files $uri $uri/ /console/index.html;
+    }
+    location /assets/ { try_files $uri =404; }
+    location / { try_files $uri $uri/ /index.html; }
+}

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import "./home-motion.css";
 import { useFetch } from "../../hooks";
 import { bannerService } from "../../services/bannerService";
 import { catalogService } from "../../services/catalogService";
@@ -45,7 +46,7 @@ export default function HomePage() {
   const topCategories = (categories.data ?? []).slice(0, 10);
 
   return (
-    <div className="pb-6">
+    <div className="home-experience pb-6">
       {/* ---------------- Hero carousel (all live hero banners) ---------------- */}
       <HeroCarousel banners={heroBanners} loading={banners.loading} />
 
@@ -76,7 +77,7 @@ export default function HomePage() {
               <Link
                 key={c.id}
                 to={`/products?category=${c.id}`}
-                className="group flex h-full flex-col items-center justify-start gap-2 rounded-2xl bg-white p-2.5 text-center shadow-card ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:shadow-card-hover"
+                className="home-category group flex h-full flex-col items-center justify-start gap-2 rounded-2xl bg-white p-2.5 text-center shadow-card ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:shadow-card-hover"
               >
                 <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100 transition group-hover:ring-brand-300">
                   {c.image ? (

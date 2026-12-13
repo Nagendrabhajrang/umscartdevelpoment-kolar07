@@ -14,6 +14,9 @@ one place.
 """
 
 import logging
+import uuid
+
+from django.conf import settings
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -345,6 +348,14 @@ def normalise_guest_key(raw) -> str:
     key = str(raw or "").strip()
     if not key:
         return ""
+    if getattr(settings, "ENFORCE_COMMERCE_ACCESS", False):
+        try:
+            parsed = uuid.UUID(key)
+        except ValueError:
+            raise BusinessRuleError(message="Invalid guest cart key.", code="invalid_guest_key")
+        if parsed.version != 4 or str(parsed) != key.lower():
+            raise BusinessRuleError(message="Invalid guest cart key.", code="invalid_guest_key")
+        return str(parsed)
     if len(key) < MIN_GUEST_KEY_LENGTH:
         raise BusinessRuleError(
             message="The guest cart key is too short.", code="invalid_guest_key"
@@ -376,7 +387,7 @@ def get_guest_cart(guest_key: str, create: bool = False) -> Cart | None:
     try:
         with transaction.atomic():
             cart = Cart.objects.create(guest_key=key, status=CartStatus.ACTIVE)
-        logger.info("Guest cart created key=%s id=%s", key, cart.id)
+        logger.info("Guest cart created id=%s", cart.id)
         return cart
     except IntegrityError:  # pragma: no cover - no unique index on guest_key
         return (
@@ -417,10 +428,10 @@ def adopt_guest_cart(guest_key: str, customer) -> int:
             return 0
         _, moved = merge_guest_cart_into(key, customer)
     except Exception:  # pragma: no cover - defensive
-        logger.exception("Deferred guest cart merge failed key=%s customer=%s", key, customer.pk)
+        logger.exception("Deferred guest cart merge failed customer=%s", customer.pk)
         return 0
     if moved:
-        logger.info("Deferred guest cart merge key=%s customer=%s lines=%s", key, customer.pk, moved)
+        logger.info("Deferred guest cart merge customer=%s lines=%s", customer.pk, moved)
     return moved
 
 
@@ -468,8 +479,8 @@ def merge_guest_cart_into(guest_key: str, customer) -> tuple[Cart, int]:
     source.save(update_fields=["status", "coupon_code", "updated_at"])
     target.save(update_fields=["coupon_code", "updated_at"])
     logger.info(
-        "Guest cart merged guest_key=%s source=%s target=%s lines=%s",
-        key, source.id, target.id, moved,
+        "Guest cart merged source=%s target=%s lines=%s",
+        source.id, target.id, moved,
     )
     return target, moved
 

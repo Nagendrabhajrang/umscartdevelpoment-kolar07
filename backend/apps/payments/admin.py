@@ -1,7 +1,6 @@
 """Django admin registration for payments."""
 
 from django.contrib import admin
-from django.utils.html import format_html
 
 from apps.payments.models import Payment, PaymentVerification, Refund
 
@@ -30,9 +29,11 @@ class PaymentAdmin(admin.ModelAdmin):
         "customer__full_name", "customer__mobile_number",
     )
     list_select_related = ("order", "customer")
+    # Preserve any existing file records, but do not allow new uploads here.
+    exclude = ("payment_proof", "payment_proof_uploaded_at")
     readonly_fields = (
-        "uid", "payment_number", "verified_at", "payment_proof_uploaded_at",
-        "paid_at", "created_at", "updated_at", "_proof_preview",
+        "uid", "payment_number", "verified_at",
+        "paid_at", "created_at", "updated_at",
     )
     inlines = [PaymentVerificationInline]
     date_hierarchy = "created_at"
@@ -41,13 +42,6 @@ class PaymentAdmin(admin.ModelAdmin):
     def _amount(self, obj):
         return f"₹{obj.amount}"
 
-    @admin.display(description="Proof")
-    def _proof_preview(self, obj):
-        if obj.payment_proof:
-            return format_html(
-                '<a href="{}" target="_blank">View proof</a>', obj.payment_proof.url
-            )
-        return "-"
 
 
 @admin.register(PaymentVerification)
@@ -56,7 +50,8 @@ class PaymentVerificationAdmin(admin.ModelAdmin):
                     "created_at")
     list_filter = ("action", "created_at")
     search_fields = ("payment__payment_number", "transaction_reference", "performed_by")
-    readonly_fields = tuple(field.name for field in PaymentVerification._meta.fields)
+    exclude = ("proof_file",)
+    readonly_fields = tuple(field.name for field in PaymentVerification._meta.fields if field.name != "proof_file")
 
     def has_add_permission(self, request):  # noqa: D102
         return False

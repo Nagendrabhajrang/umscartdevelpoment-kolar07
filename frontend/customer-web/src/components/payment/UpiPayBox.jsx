@@ -16,8 +16,8 @@ import { formatMoney } from "../../utils/format";
  *
  * 2. **Take the confirmation**, but only when a `paymentId` is supplied (i.e.
  *    after the order exists). The customer types the UPI reference they can see
- *    in their UPI app and, optionally, attaches the payment screenshot. The API
- *    then puts the payment in front of an admin for approval.
+ *    in their UPI app. The API then puts the reference in front of an admin
+ *    for approval.
  *
  * Status banners keep the customer oriented: awaiting payment -> under review ->
  * approved, or rejected with the admin's reason and the form reopened.

@@ -14,7 +14,7 @@ export default function ProductCarousel({ title, subtitle, products = [], action
   if (!products.length) return null;
 
   return (
-    <section className="container-page mt-8">
+    <section className="home-product-rail container-page mt-8">
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
           <h2 className="section-title">{title}</h2>

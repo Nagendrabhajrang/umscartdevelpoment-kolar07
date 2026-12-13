@@ -22,21 +22,12 @@ export default function OrderDetailsPage() {
   const { notify } = useNotification();
   const { refresh: refreshCart } = useCart();
 
-  /*
-   * Round 25: the storefront has no logged-in customer, so /orders/{id}/ is not
-   * a safe way to read an order. A fresh checkout or a successful lookup hands
-   * the order over in router state; that is the primary source. Without it we
-   * show the lookup form rather than asking the API for somebody's order.
-   */
+  // The server checks session ownership for every request, including reloads.
   const location = useLocation();
-  const passed = location.state?.order ?? null;
-  const hasAccess = Boolean(passed);
-
-  const { data: fetched, loading, error, reload } = useFetch(
-    () => (hasAccess ? Promise.resolve(passed) : Promise.resolve(null)),
-    [id, hasAccess],
+  const { data: order, loading, error, reload } = useFetch(
+    () => orderService.get(id),
+    [id],
   );
-  const order = fetched ?? passed;
   const history = { data: order?.status_history ?? [], reload: () => {} };
 
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -121,17 +112,16 @@ export default function OrderDetailsPage() {
   }
 
   if (!order) {
-    // No order in hand: send them to the lookup form, which proves ownership
-    // with the order number plus the mobile number it was placed with.
+    // The authenticated order could not be found.
     return (
       <div className="container-page py-8">
         <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center">
           <h1 className="text-lg font-extrabold text-slate-900">Find your order</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Enter your order number and mobile number to see this order.
+            You can view the orders associated with your account.
           </p>
           <Button as={Link} to="/orders" size="lg" className="mt-4">
-            Track an order
+            View my orders
           </Button>
         </div>
       </div>

@@ -74,11 +74,11 @@ export default function NavBar({ onMenuClick }) {
           <Bell className="h-4 w-4" aria-hidden="true" />
         </Link>
 
-        <Link to="http://127.0.0.1:8000/api/docs/" target="_blank" rel="noreferrer"
+        <a href="/api/docs/" target="_blank" rel="noreferrer"
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">API docs</span>
-        </Link>
+        </a>
 
         {/* Account menu */}
         <div className="relative ml-1" ref={menuRef}>

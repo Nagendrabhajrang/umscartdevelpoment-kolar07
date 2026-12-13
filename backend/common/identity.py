@@ -150,6 +150,13 @@ def resolve_customer(request, required: bool = True):
     if _token_was_presented(request):
         return None
 
+    # Customer IDs supplied by a browser are not proof of identity. Guest carts
+    # are handled separately by their guest key, not by this legacy fallback.
+    if getattr(settings, "ENFORCE_COMMERCE_ACCESS", False):
+        if required:
+            raise BusinessRuleError(message="Please sign in to continue.", code=CUSTOMER_REQUIRED, status_code=401)
+        return None
+
     raw = get_customer_id(request)
     if raw in (None, ""):
         if required:

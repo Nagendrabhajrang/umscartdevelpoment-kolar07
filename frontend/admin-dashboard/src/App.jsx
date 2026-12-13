@@ -46,7 +46,7 @@ export default function App() {
       <NotificationProvider>
         <AdminAuthProvider>
           <StoreProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
               <ToastContainer />
               <Suspense fallback={<Fallback />}>
                 <Routes>

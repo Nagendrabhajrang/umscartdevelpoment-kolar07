@@ -49,6 +49,17 @@ export default function HeroCarousel({ banners = [], loading = false, intervalMs
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!media) return undefined;
+    const update = () => setReducedMotion(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
   const touchX = useRef(null);
   const timer = useRef(null);
 
@@ -66,10 +77,10 @@ export default function HeroCarousel({ banners = [], loading = false, intervalMs
 
   // Auto-advance. Stopped while hovered/focused and when there is one slide.
   useEffect(() => {
-    if (count < 2 || paused) return undefined;
+    if (count < 2 || paused || reducedMotion) return undefined;
     timer.current = setTimeout(next, intervalMs);
     return () => clearTimeout(timer.current);
-  }, [count, paused, next, intervalMs]);
+  }, [count, paused, reducedMotion, next, intervalMs]);
 
   const onKeyDown = (e) => {
     if (e.key === "ArrowRight") { e.preventDefault(); next(); }
@@ -145,7 +156,28 @@ export default function HeroCarousel({ banners = [], loading = false, intervalMs
                     <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-slate-950/45 to-transparent" />
                   </>
                 ) : (
-                  <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`} />
+                  <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`}>
+                    <div className="home-hero-art" aria-hidden="true">
+                      <div className="home-hero-orbit home-hero-orbit-one" />
+                      <div className="home-hero-orbit home-hero-orbit-two" />
+                      <div className="home-hero-basket">
+                        <svg viewBox="0 0 240 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <ellipse cx="120" cy="196" rx="86" ry="12" fill="#063C2D" fillOpacity=".2" />
+                          <path d="M77 87C67 63 74 40 98 30C107 50 105 70 92 88" fill="#B5F281" />
+                          <path d="M108 83C109 53 126 35 151 34C151 59 139 78 119 91" fill="#70D778" />
+                          <circle cx="150" cy="86" r="27" fill="#F7B84D" />
+                          <circle cx="96" cy="94" r="26" fill="#FF826B" />
+                          <path d="M45 100H194L181 169C179 181 171 188 160 188H79C68 188 60 181 58 169L45 100Z" fill="#FFF9ED" />
+                          <path d="M57 112H182" stroke="#DDE9D8" strokeWidth="6" strokeLinecap="round" />
+                          <path d="M85 129V163M119 129V163M153 129V163" stroke="#A4D6BA" strokeWidth="8" strokeLinecap="round" />
+                          <path d="M36 99H203" stroke="#FFF9ED" strokeWidth="13" strokeLinecap="round" />
+                          <path d="M73 100L95 65M167 100L145 65" stroke="#FFF9ED" strokeWidth="9" strokeLinecap="round" />
+                        </svg>
+                      </div>
+                      <span className="home-hero-spark home-hero-spark-one">✦</span>
+                      <span className="home-hero-spark home-hero-spark-two">✳</span>
+                    </div>
+                  </div>
                 )}
 
                 {/* Copy */}

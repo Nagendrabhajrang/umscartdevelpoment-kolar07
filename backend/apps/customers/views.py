@@ -21,10 +21,12 @@ from apps.customers.serializers import (
     CustomerSummarySerializer,
     CustomerWriteSerializer,
 )
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.views import BaseModelViewSet
 
 
 class CustomerViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """CRUD API for customer profiles.
 
     Customer-scoped resources elsewhere in the API reference customers by

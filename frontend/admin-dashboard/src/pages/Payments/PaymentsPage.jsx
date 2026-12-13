@@ -37,7 +37,7 @@ const TAB_STATUS = { all: "", pending: "pending", paid: "paid", refunds: "refund
  * Payments desk.
  *
  * The UPI verification flow is the important one here: a customer uploads a
- * transaction reference and screenshot, the payment lands in
+ * transaction reference, the payment lands in
  * /payments/pending-verification/, and an admin approves or rejects it here.
  * COD is settled with /cod-collected/.
  */
@@ -541,20 +541,13 @@ export default function PaymentsPage() {
                   </div>
                   <p className="text-base font-extrabold text-slate-900">{formatMoney(payment.amount)}</p>
                 </div>
-                <div className="grid grid-cols-[88px_1fr] gap-3 p-3">
-                  {payment.proof_url ? (
-                    <a href={payment.proof_url} target="_blank" rel="noreferrer" className="block">
-                      <img src={payment.proof_url} alt="Payment proof" className="h-[88px] w-[88px] rounded-lg border border-slate-200 object-cover" />
-                    </a>
-                  ) : (
-                    <div className="grid h-[88px] w-[88px] place-items-center rounded-lg bg-slate-100 text-[10px] text-slate-400">No image</div>
-                  )}
+                <div className="p-3">
                   <div className="min-w-0 text-xs">
                     <p className="text-slate-500">Reference</p>
                     <p className="truncate font-mono font-semibold text-slate-900">{payment.transaction_id || "—"}</p>
                     <p className="mt-1 text-slate-500">Payer</p>
                     <p className="truncate font-medium text-slate-800">{payment.payer_name || "—"} {payment.upi_id ? `· ${payment.upi_id}` : ""}</p>
-                    <p className="mt-1 text-[10px] text-slate-400">Uploaded {timeAgo(payment.payment_proof_uploaded_at || payment.updated_at)}</p>
+                    <p className="mt-1 text-[10px] text-slate-400">Updated {timeAgo(payment.updated_at)}</p>
                   </div>
                 </div>
                 <div className="flex gap-2 border-t border-slate-100 p-2.5">
@@ -599,14 +592,7 @@ export default function PaymentsPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-[88px_1fr] gap-3 p-3">
-                    {payment.proof_url ? (
-                      <a href={payment.proof_url} target="_blank" rel="noreferrer" className="block">
-                        <img src={payment.proof_url} alt="Payment proof" className="h-[88px] w-[88px] rounded-lg border border-slate-200 object-cover" />
-                      </a>
-                    ) : (
-                      <div className="grid h-[88px] w-[88px] place-items-center rounded-lg bg-slate-100 text-[10px] text-slate-400">No image</div>
-                    )}
+                  <div className="p-3">
                     <div className="min-w-0 text-xs">
                       <p className="text-slate-500">UPI reference</p>
                       <p className="truncate font-mono font-semibold text-slate-900">{payment.transaction_id || "—"}</p>
@@ -616,7 +602,7 @@ export default function PaymentsPage() {
                       </p>
                       <p className="mt-1 text-[10px] text-slate-400">
                         {submitted
-                          ? `Submitted ${timeAgo(payment.payment_proof_uploaded_at || payment.updated_at)}`
+                          ? `Submitted ${timeAgo(payment.updated_at)}`
                           : `Order placed ${timeAgo(payment.created_at)}`}
                       </p>
                     </div>
@@ -708,21 +694,13 @@ export default function PaymentsPage() {
               ))}
             </dl>
             {review.notes && <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">Customer note: {review.notes}</p>}
-            {review.proof_url ? (
-              <a href={review.proof_url} target="_blank" rel="noreferrer" className="block">
-                <img src={review.proof_url} alt="Payment proof" className="max-h-96 w-full rounded-lg border border-slate-200 object-contain" />
-              </a>
-            ) : (
-              <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
-                No screenshot was uploaded for this payment.
-              </p>
-            )}
+
           </div>
         )}
       </Modal>
 
       {/* Reject modal */}
-      <Modal open={Boolean(rejectOpen)} onClose={() => setRejectOpen(null)} title="Reject payment proof" size="sm"
+      <Modal open={Boolean(rejectOpen)} onClose={() => setRejectOpen(null)} title="Reject payment reference" size="sm"
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setRejectOpen(null)} disabled={busy}>Cancel</Button>
@@ -731,7 +709,7 @@ export default function PaymentsPage() {
         }>
         <div className="space-y-3">
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            The customer will see this reason on their order page and can re-submit proof.
+            The customer will see this reason on their order page and can re-submit the reference.
           </p>
           <Textarea label="Reason" required rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Reference number does not match any received payment" />

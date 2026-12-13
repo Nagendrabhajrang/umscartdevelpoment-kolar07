@@ -10,7 +10,6 @@ from apps.payments.models import (
     PaymentVerification,
     Refund,
 )
-from common.validators import validate_document_file
 
 
 
@@ -36,6 +35,15 @@ def clean_mobile(value):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
+    def get_fields(self):
+        fields = super().get_fields()
+        from common.commerce_security import is_admin, security_enabled
+        request = self.context.get("request")
+        if security_enabled() and not is_admin(getattr(request, "user", None)):
+            for name in ("notes", "verified_by", "collected_by"):
+                fields.pop(name, None)
+        return fields
+
     order_number = serializers.CharField(source="order.order_number", read_only=True)
     order_total = serializers.DecimalField(
         source="order.grand_total", max_digits=12, decimal_places=2, read_only=True
@@ -59,6 +67,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         source="get_payment_status_display", read_only=True
     )
     proof_url = serializers.SerializerMethodField()
+    payment_proof = serializers.SerializerMethodField()
     is_settled = serializers.BooleanField(read_only=True)
     is_refunded = serializers.SerializerMethodField()
     refund_amount = serializers.SerializerMethodField()
@@ -106,14 +115,10 @@ class PaymentSerializer(serializers.ModelSerializer):
         return (refund.reason or "") if refund else ""
 
     def get_proof_url(self, obj) -> str | None:
-        if not obj.payment_proof:
-            return None
-        request = self.context.get("request")
-        try:
-            url = obj.payment_proof.url
-        except ValueError:
-            return None
-        return url  # relative: /media is proxied by the frontend
+        return f"/api/v1/payments/secure-proofs/payment/{obj.pk}/" if obj.payment_proof else None
+
+    def get_payment_proof(self, obj) -> str | None:
+        return self.get_proof_url(obj)
 
 
 class PaymentProofSerializer(serializers.Serializer):
@@ -127,7 +132,6 @@ class PaymentProofSerializer(serializers.Serializer):
     payer_name = serializers.CharField(required=False, allow_blank=True, max_length=150, default="")
     upi_id = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
     notes = serializers.CharField(required=False, allow_blank=True, max_length=1000, default="")
-    payment_proof = serializers.FileField(required=False, allow_null=True)
 
     def validate_transaction_reference(self, value):
         value = (value or "").strip()
@@ -152,10 +156,6 @@ class PaymentProofSerializer(serializers.Serializer):
             "Enter a 10-digit mobile number or a UPI handle (e.g. 9876543210@ybl), or leave it blank."
         )
 
-    def validate_payment_proof(self, value):
-        if value is not None:
-            validate_document_file(value)
-        return value
 
 
 class PaymentApprovalSerializer(serializers.Serializer):
@@ -234,14 +234,7 @@ class PaymentVerificationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_proof_url(self, obj) -> str | None:
-        if not obj.proof_file:
-            return None
-        request = self.context.get("request")
-        try:
-            url = obj.proof_file.url
-        except ValueError:
-            return None
-        return url  # relative: /media is proxied by the frontend
+        return f"/api/v1/payments/secure-proofs/verification/{obj.pk}/" if obj.proof_file else None
 
 
 class RefundSerializer(serializers.ModelSerializer):

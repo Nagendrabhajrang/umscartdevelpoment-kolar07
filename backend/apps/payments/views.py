@@ -27,10 +27,13 @@ from apps.payments.serializers import (
     RefundCreateSerializer,
     RefundSerializer,
 )
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.views import BaseModelViewSet, BaseReadOnlyViewSet
 
 
 class PaymentViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"retrieve", "upi_details", "submit_proof"}
     """CRUD-style access to payments plus the verification workflow."""
 
     http_method_names = ["get", "post", "patch", "head", "options"]
@@ -101,13 +104,19 @@ class PaymentViewSet(BaseModelViewSet):
     )
     def submit_proof(self, request, pk=None):
         payment = self.get_object()
+        # Only transaction references are accepted. Reject file uploads and
+        # legacy file fields rather than silently discarding customer data.
+        if request.FILES or any(key in request.data for key in ("payment_proof", "proof", "proof_file", "screenshot")):
+            return Response(
+                {"error": {"code": "payment_upload_disabled", "message": "Payment screenshots are not accepted. Submit the transaction reference only."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = PaymentProofSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         updated = services.submit_payment_proof(
             payment,
             transaction_reference=data["transaction_reference"],
-            proof=data.get("payment_proof"),
             payer_name=data.get("payer_name", ""),
             payer_upi_id=data.get("upi_id", ""),
             payer_mobile=data.get("payer_mobile", ""),
@@ -263,6 +272,8 @@ class PaymentViewSet(BaseModelViewSet):
 
 
 class OrderPaymentView(APIView):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"get"}
     """Convenience view: the payment record for a given order."""
 
     @extend_schema(responses={200: PaymentSerializer}, tags=["Payments"])
@@ -270,6 +281,7 @@ class OrderPaymentView(APIView):
         from apps.orders.services import get_order_or_404
 
         order = get_order_or_404(order_id)
+        self.check_object_permissions(request, order)
         payment = selectors.get_payment_for_order(order)
         if payment is None:
             return Response(
@@ -302,6 +314,7 @@ class OrderPaymentView(APIView):
     ),
 )
 class PaymentVerificationViewSet(BaseReadOnlyViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """Read-only audit log of payment verification decisions."""
 
     ordering = ("-created_at",)
@@ -322,6 +335,7 @@ class PaymentVerificationViewSet(BaseReadOnlyViewSet):
 
 
 class RefundViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
     """CRUD API for refunds."""
 
     filterset_class = RefundFilter

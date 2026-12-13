@@ -24,6 +24,8 @@ from .base import *  # noqa: F401,F403
 # Core
 # ---------------------------------------------------------------------------
 DEBUG = False
+# Never trust a caller-supplied customer ID for production commerce access.
+ENFORCE_COMMERCE_ACCESS = True
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
@@ -226,6 +228,8 @@ EMAIL_TIMEOUT = 10
 # API renderers - JSON only in production
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = ["rest_framework.renderers.JSONRenderer"]
+# Unclassified endpoints are private by default; public operations are explicit.
+REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = ["common.commerce_security.ProductionDefaultPermission"]
 REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"] = [
     "rest_framework.throttling.AnonRateThrottle",
 ]
@@ -243,6 +247,6 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = MAX_UPLOAD_SIZE_MB * 1024 * 1024
 # Disable the browsable API entirely in production.
 SPECTACULAR_SETTINGS["SERVE_PERMISSIONS"] = (
     ["rest_framework.permissions.IsAdminUser"]
-    if env_bool("DOCS_REQUIRE_ADMIN", False)
+    if env_bool("DOCS_REQUIRE_ADMIN", True)
     else ["rest_framework.permissions.AllowAny"]
 )

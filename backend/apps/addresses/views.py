@@ -14,11 +14,14 @@ from rest_framework.views import APIView
 from apps.addresses import selectors, services
 from apps.addresses.filters import AddressFilter
 from apps.addresses.serializers import AddressSerializer, AddressWriteSerializer
+from common.commerce_security import AdminOrOwnedCommerce, security_enabled, customer_id, is_admin
 from common.identity import resolve_customer
 from common.views import BaseModelViewSet
 
 
 class MyAddressListView(APIView):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"get"}
     """The caller's own address book."""
 
     @extend_schema(responses={200: AddressSerializer(many=True)}, tags=["Addresses"])
@@ -31,6 +34,8 @@ class MyAddressListView(APIView):
 
 
 class MyAddressCreateView(APIView):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"post"}
     @extend_schema(
         request=AddressWriteSerializer,
         responses={201: AddressSerializer},
@@ -49,6 +54,8 @@ class MyAddressCreateView(APIView):
 
 
 class AddressViewSet(BaseModelViewSet):
+    permission_classes = [AdminOrOwnedCommerce]
+    customer_actions = {"list", "retrieve", "create", "update", "partial_update", "destroy", "set_default"}
     """CRUD API for delivery addresses (admin scope) plus customer actions."""
 
     filterset_class = AddressFilter
@@ -61,7 +68,7 @@ class AddressViewSet(BaseModelViewSet):
         params = self.request.query_params
         return selectors.list_addresses(
             {
-                "customer": params.get("customer"),
+                "customer": (customer_id(self.request.user) if security_enabled() and not is_admin(self.request.user) else params.get("customer")),
                 "city": params.get("city"),
                 "pincode": params.get("pincode"),
                 "is_default": _to_bool(params.get("is_default")),

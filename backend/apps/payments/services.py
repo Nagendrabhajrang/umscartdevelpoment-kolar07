@@ -130,9 +130,11 @@ def submit_payment_proof(payment: Payment, *, transaction_reference: str,
     """Customer says "I paid": store the UPI reference and move to pending.
 
     Allowed from awaiting_verification (first submission), rejected (retry after
-    an admin said the money never arrived) and pending (re-submission of a
-    clearer screenshot). Anything already settled is a conflict.
+    an admin said the money never arrived) and pending (reference correction).
+    Anything already settled is a conflict. Screenshot uploads are disabled.
     """
+    if proof is not None:
+        raise BusinessRuleError(message="Payment screenshots are not accepted.", code="payment_upload_disabled")
     locked = (
         Payment.objects.select_for_update().select_related("order").get(pk=payment.pk)
     )
@@ -170,9 +172,6 @@ def submit_payment_proof(payment: Payment, *, transaction_reference: str,
         locked.mobile_number = payer_mobile[:20]
     if notes:
         locked.notes = (locked.notes + "\n" if locked.notes else "") + notes[:1000]
-    if proof is not None:
-        locked.payment_proof = proof
-        locked.payment_proof_uploaded_at = timezone.now()
     locked.payment_status = PaymentStatus.PENDING
     locked.rejection_reason = ""
     locked.verification_attempts = (locked.verification_attempts or 0) + 1
@@ -191,13 +190,12 @@ def submit_payment_proof(payment: Payment, *, transaction_reference: str,
         from_status=previous,
         to_status=locked.payment_status,
         transaction_reference=reference,
-        proof_file=proof if proof is not None else None,
         remarks=notes or "Customer submitted a UPI transaction reference",
         performed_by=f"customer:{locked.customer_id}",
     )
 
     logger.info(
-        "UPI proof submitted payment=%s ref=%s", locked.payment_number, reference
+        "UPI proof submitted payment=%s", locked.payment_number
     )
     return locked
 

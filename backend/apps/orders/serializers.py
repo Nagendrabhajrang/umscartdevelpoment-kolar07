@@ -44,6 +44,15 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 
 class OrderStatusHistorySerializer(serializers.ModelSerializer):
+    def get_fields(self):
+        fields = super().get_fields()
+        from common.commerce_security import is_admin, security_enabled
+        request = self.context.get("request")
+        if security_enabled() and not is_admin(getattr(request, "user", None)):
+            fields.pop("note", None)
+            fields.pop("changed_by", None)
+        return fields
+
     to_status_display = serializers.CharField(source="get_to_status_display", read_only=True)
     from_status_display = serializers.CharField(
         source="get_from_status_display", read_only=True
@@ -91,6 +100,14 @@ class OrderListSerializer(serializers.ModelSerializer):
 
 
 class OrderDetailSerializer(serializers.ModelSerializer):
+    def get_fields(self):
+        fields = super().get_fields()
+        from common.commerce_security import is_admin, security_enabled
+        request = self.context.get("request")
+        if security_enabled() and not is_admin(getattr(request, "user", None)):
+            fields.pop("internal_notes", None)
+        return fields
+
     items = OrderItemSerializer(many=True, read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
