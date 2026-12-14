@@ -1,6 +1,10 @@
 """Read-only queries for the catalog app."""
 
-from django.db.models import Count, Prefetch, Q, QuerySet
+from datetime import timedelta
+
+from django.db.models import Count, F, FloatField, Prefetch, Q, QuerySet
+from django.db.models.functions import Cast
+from django.utils import timezone
 
 from apps.catalog.models import Category, Product, ProductImage
 from common.selectors import id_or_uid_q
@@ -175,6 +179,29 @@ def get_featured_products(limit: int = 10) -> QuerySet[Product]:
         product_base_queryset()
         .filter(status=Product.Status.ACTIVE, is_featured=True)
         .order_by("display_order", "-created_at")[:limit]
+    )
+
+
+
+def get_new_arrivals(limit: int = 12) -> QuerySet[Product]:
+    """Active products created in the last 30 days, newest first."""
+    now = timezone.now()
+    return (
+        product_base_queryset()
+        .filter(status=Product.Status.ACTIVE, created_at__gte=now - timedelta(days=30), created_at__lte=now)
+        .order_by("-created_at", "-id")[:limit]
+    )
+
+
+def get_biggest_savings(limit: int = 12) -> QuerySet[Product]:
+    """Active discounted products ranked across the entire catalogue by percentage."""
+    return (
+        product_base_queryset()
+        .filter(status=Product.Status.ACTIVE, mrp__gt=0, selling_price__lt=F("mrp"))
+        # Lowest selling-price/MRP ratio is the largest percentage saving.
+        # Explicit floating-point casting gives consistent division on SQLite and PostgreSQL.
+        .annotate(_sale_ratio=Cast(F("selling_price"), FloatField()) / Cast(F("mrp"), FloatField()))
+        .order_by("_sale_ratio", "-created_at", "-id")[:limit]
     )
 
 

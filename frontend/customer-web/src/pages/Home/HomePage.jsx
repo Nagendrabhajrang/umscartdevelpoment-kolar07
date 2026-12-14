@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import "./home-motion.css";
 import "./home-categories.css";
+import "./fresh-home.css";
+import pantryHero from "./assets/pantry-hero.jpg";
 import HomeCategoryImage from "./HomeCategoryImage";
 import { useFetch } from "../../hooks";
 import { bannerService } from "../../services/bannerService";
@@ -21,25 +23,10 @@ export default function HomePage() {
 
   const banners = useFetch(() => bannerService.getLive(), [dataVersion]);
   const categories = useFetch(() => catalogService.getCategoryTree(), [dataVersion]);
-  const featured = useFetch(() => catalogService.getFeatured({ page_size: 12 }), [dataVersion]);
-  const newest = useFetch(
-    () => catalogService.getProducts({ page_size: 12, ordering: "-created_at" }),
-    [dataVersion],
-  );
-  // The API cannot sort by discount_percent, so the savings rail is built from the
-  // newest page and sorted here. Fetching 40 keeps the top 12 meaningful.
-  const discounted = useFetch(
-    () =>
-      catalogService
-        .getProducts({ page_size: 40, ordering: "-created_at" })
-        .then((page) => ({
-          ...page,
-          results: [...(page.results ?? [])]
-            .sort((a, b) => Number(b.discount_percent || 0) - Number(a.discount_percent || 0))
-            .slice(0, 12),
-        })),
-    [dataVersion],
-  );
+  // All three selections are computed by the server using the full catalogue.
+  const featured = useFetch(() => catalogService.getFeatured({ limit: 12 }), [dataVersion]);
+  const newest = useFetch(() => catalogService.getNewArrivals({ limit: 12 }), [dataVersion]);
+  const discounted = useFetch(() => catalogService.getBiggestSavings({ limit: 12 }), [dataVersion]);
 
   // Every live hero banner, in display order - the carousel cycles them all.
   const heroBanners = (banners.data || [])
@@ -48,9 +35,28 @@ export default function HomePage() {
   const topCategories = (categories.data ?? []).slice(0, 10);
 
   return (
-    <div className="home-experience pb-6">
-      {/* ---------------- Hero carousel (all live hero banners) ---------------- */}
-      <HeroCarousel banners={heroBanners} loading={banners.loading} />
+    <div className="home-experience fresh-home pb-6">
+      <section className="container-page fresh-home__hero-wrap" aria-labelledby="home-welcome-title">
+        <div className="fresh-home__hero" style={{ "--fresh-hero-image": `url(${pantryHero})` }}>
+          <div className="fresh-home__hero-copy">
+            <span className="fresh-home__eyebrow"><span aria-hidden="true">✳</span> YOUR EVERYDAY GROCERY STORE</span>
+            <h1 id="home-welcome-title">Everyday <em>groceries</em> made simple.</h1>
+            <p>Shop rice, flour, oil, dry fruits and more, all in one place.</p>
+            <div className="fresh-home__hero-actions">
+              <Link className="fresh-home__primary" to="/products">Shop groceries <span aria-hidden="true">↗</span></Link>
+              <Link className="fresh-home__secondary" to="/categories">Explore categories <span aria-hidden="true">→</span></Link>
+            </div>
+          </div>
+        </div>
+        <div className="fresh-home__benefits" aria-label="Shopping features">
+          <span><span aria-hidden="true">✳</span> Everyday essentials</span>
+          <span><span aria-hidden="true">◈</span> Easy online shopping</span>
+          <span><span aria-hidden="true">♡</span> Local favourites</span>
+        </div>
+      </section>
+
+      {/* Store-managed hero offers remain available whenever an admin publishes them. */}
+      {heroBanners.length > 0 ? <HeroCarousel banners={heroBanners} loading={banners.loading} /> : null}
 
       {/* ---------------- Categories ---------------- */}
       <section className="container-page mt-8">
@@ -93,11 +99,11 @@ export default function HomePage() {
 
       {/* ---------------- Rails ---------------- */}
       {featured.loading ? (
-        <RailSkeleton title="Bestsellers" />
+        <RailSkeleton title="Featured favourites" />
       ) : (
         <ProductCarousel
-          title="Bestsellers"
-          subtitle="What the neighbourhood is buying"
+          title="Featured favourites"
+          subtitle="A selection from our store"
           products={featured.data?.results ?? []}
           action={
             <Link to="/products" className="link-quiet">
@@ -112,17 +118,28 @@ export default function HomePage() {
       ) : (
         <ProductCarousel
           title="Biggest savings"
-          subtitle="Top discounts today"
+          subtitle="Real discounts across the store"
           products={discounted.data?.results ?? []}
         />
       )}
+
+      <section className="container-page fresh-home__promo-wrap" aria-label="Explore groceries">
+        <div className="fresh-home__promo" style={{ "--fresh-hero-image": `url(${pantryHero})` }}>
+          <div>
+            <span className="fresh-home__promo-label">PANTRY FAVOURITES, ALL IN ONE PLACE</span>
+            <h2>Ready to stock up on everyday essentials?</h2>
+            <p>Discover the groceries your household needs.</p>
+            <Link className="fresh-home__primary fresh-home__primary--small" to="/products">Explore the store <span aria-hidden="true">↗</span></Link>
+          </div>
+        </div>
+      </section>
 
       {newest.loading ? (
         <RailSkeleton title="Just arrived" />
       ) : (
         <ProductCarousel
           title="Just arrived"
-          subtitle="Freshly added to the catalogue"
+          subtitle="Added in the last 30 days"
           products={newest.data?.results ?? []}
         />
       )}

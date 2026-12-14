@@ -1,0 +1,38 @@
+/* Homepage-only visual refresh. Checkout, product logic and navigation are unchanged. */
+.fresh-home { background: #f8faf7; padding-bottom: 70px; }
+.fresh-home__hero-wrap { padding-top: 22px; }
+.fresh-home__hero { position: relative; min-height: clamp(310px, 35vw, 440px); display: flex; align-items: center; overflow: hidden; border-radius: 24px; background: #d9edf0 var(--fresh-hero-image) center/cover no-repeat; }
+.fresh-home__hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(224,244,244,.98) 0%, rgba(224,244,244,.96) 28%, rgba(224,244,244,.52) 49%, rgba(224,244,244,0) 72%); }
+.fresh-home__hero-copy { position: relative; z-index: 1; width: min(55%, 580px); padding: 48px clamp(26px, 5vw, 70px); }
+.fresh-home__eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 10px; font-weight: 800; letter-spacing: .17em; color: #2d7553; }
+.fresh-home__eyebrow span { font-size: 16px; }
+.fresh-home__hero h1 { margin: 17px 0 16px; max-width: 520px; font-size: clamp(36px, 4.8vw, 66px); line-height: 1.03; letter-spacing: -.055em; color: #102e24; font-weight: 800; }
+.fresh-home__hero h1 em { color: #22995a; font-family: Georgia, serif; font-weight: 400; }
+.fresh-home__hero-copy > p { max-width: 345px; font-size: 15px; line-height: 1.65; color: #466458; }
+.fresh-home__hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 26px; }
+.fresh-home__primary { display: inline-flex; justify-content: center; align-items: center; gap: 18px; min-height: 46px; padding: 0 19px; border-radius: 11px; background: #0d5038; color: white; font-size: 12px; font-weight: 800; text-decoration: none; transition: transform .2s, background-color .2s, box-shadow .2s; }
+.fresh-home__primary:hover { background: #14724b; transform: translateY(-2px); box-shadow: 0 8px 16px #155e3833; }
+.fresh-home__secondary { color: #234b39; font-size: 12px; font-weight: 800; text-underline-offset: 4px; }
+.fresh-home__secondary:hover { text-decoration: underline; }
+.fresh-home__benefits { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 15px clamp(20px, 5vw, 70px); padding: 19px 12px 4px; color: #5d7569; font-size: 11px; font-weight: 700; }
+.fresh-home__benefits span span { color: #289e5a; font-size: 15px; padding-right: 5px; }
+.fresh-home .section-title { font-size: clamp(20px, 2vw, 27px); color: #183127; letter-spacing: -.04em; }
+.fresh-home .home-category-grid { margin-top: 26px; }
+.fresh-home .home-round-category__ring { background: white; box-shadow: 0 9px 24px rgba(41,91,57,.10); }
+.fresh-home .home-product-rail { margin-top: 50px; }
+.fresh-home .home-product-rail .snap-start > div { height: 100%; border-radius: 16px; border-color: #e7ece6; box-shadow: 0 5px 20px rgba(20,50,30,.04); }
+.fresh-home .home-product-rail .snap-start > div:hover { box-shadow: 0 14px 28px rgba(20,50,30,.1); }
+.fresh-home .home-product-rail .snap-start > div button:not(:disabled) { background: #12563c; }
+.fresh-home .home-product-rail .snap-start > div button:not(:disabled):hover { background: #198451; }
+.fresh-home__promo-wrap { margin-top: 50px; }
+.fresh-home__promo { min-height: 250px; display: flex; align-items: center; overflow: hidden; padding: 35px clamp(25px, 5vw, 65px); border-radius: 22px; background: #dceff2 var(--fresh-hero-image) center/cover no-repeat; position: relative; }
+.fresh-home__promo::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(224,244,244,.98) 0%, rgba(224,244,244,.94) 34%, rgba(224,244,244,.15) 72%); }
+.fresh-home__promo > div { position: relative; max-width: 390px; }
+.fresh-home__promo-label { color: #418466; font-size: 10px; font-weight: 800; letter-spacing: .15em; }
+.fresh-home__promo h2 { margin: 11px 0; color: #143729; font-size: clamp(25px, 3vw, 40px); font-weight: 800; line-height: 1.08; letter-spacing: -.045em; }
+.fresh-home__promo p { color: #527365; font-size: 13px; line-height: 1.5; }
+.fresh-home__primary--small { min-height: 41px; margin-top: 17px; }
+.fresh-home__primary:focus-visible, .fresh-home__secondary:focus-visible { outline: 3px solid #15803d; outline-offset: 4px; }
+@media (max-width: 767px) { .fresh-home__hero { min-height: 435px; align-items: flex-start; background-position: 65% bottom; } .fresh-home__hero::before { background: linear-gradient(180deg, rgba(224,244,244,.99) 0%, rgba(224,244,244,.95) 38%, rgba(224,244,244,.2) 74%); } .fresh-home__hero-copy { width: 100%; max-width: 420px; padding: 30px 25px; } .fresh-home__hero h1 { max-width: 330px; font-size: clamp(34px, 8vw, 45px); margin: 11px 0; } .fresh-home__hero-copy > p { font-size: 13px; } .fresh-home__hero-actions { gap: 14px; margin-top: 16px; } .fresh-home__benefits { gap: 9px 18px; font-size: 10px; } .fresh-home .home-product-rail, .fresh-home__promo-wrap { margin-top: 36px; } .fresh-home__promo { min-height: 260px; background-position: 70% center; padding: 26px 22px; } .fresh-home__promo::before { background: linear-gradient(90deg, rgba(224,244,244,.98), rgba(224,244,244,.88) 55%, rgba(224,244,244,.15)); } .fresh-home__promo > div { max-width: 66%; } .fresh-home__promo h2 { font-size: 25px; } }
+@media (max-width: 360px) { .fresh-home__hero { min-height: 455px; } .fresh-home__promo > div { max-width: 76%; } }
+@media (prefers-reduced-motion: reduce) { .fresh-home__primary { transition: none; } .fresh-home__primary:hover { transform: none; } }

@@ -16,6 +16,8 @@ export const catalogService = {
   getProducts: (params) => getPaginated("/catalog/products/", params),
   getProduct: (id) => get(`/catalog/products/${id}/`),
   getFeatured: (params) => getPaginated("/catalog/products/featured/", params),
+  getNewArrivals: (params) => getPaginated("/catalog/products/new-arrivals/", params),
+  getBiggestSavings: (params) => getPaginated("/catalog/products/biggest-savings/", params),
   getRelated: (id) => get(`/catalog/products/${id}/related/`),
   getProductImages: (id) => get(`/catalog/products/${id}/images/`),
 };

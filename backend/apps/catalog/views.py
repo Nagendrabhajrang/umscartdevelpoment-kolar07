@@ -212,6 +212,20 @@ class ProductViewSet(BaseModelViewSet):
         )
         return Response(serializer.data)
 
+    @extend_schema(description="Active products created in the last 30 days, newest first.", responses={200: ProductListSerializer(many=True)})
+    @action(detail=False, methods=["get"], url_path="new-arrivals")
+    def new_arrivals(self, request):
+        limit = _bounded_int(request.query_params.get("limit"), default=12, maximum=50)
+        products = selectors.get_new_arrivals(limit=limit)
+        return Response(ProductListSerializer(products, many=True, context={"request": request}).data)
+
+    @extend_schema(description="Active discounted products ordered by savings percentage.", responses={200: ProductListSerializer(many=True)})
+    @action(detail=False, methods=["get"], url_path="biggest-savings")
+    def biggest_savings(self, request):
+        limit = _bounded_int(request.query_params.get("limit"), default=12, maximum=50)
+        products = selectors.get_biggest_savings(limit=limit)
+        return Response(ProductListSerializer(products, many=True, context={"request": request}).data)
+
     @extend_schema(
         description="Products from the same category as the given product.",
         responses={200: ProductListSerializer(many=True)},
