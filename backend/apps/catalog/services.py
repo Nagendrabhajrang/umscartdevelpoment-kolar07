@@ -94,26 +94,43 @@ def update_category(category: Category, **data) -> Category:
 
 @transaction.atomic
 def delete_category(category: Category) -> None:
-    if category.children.exists():
-        raise BusinessRuleError(
-            message="This category has sub-categories. Delete or move them first.",
-            code="category_has_children",
-            status_code=409,
-        )
-    # ``category.products`` hides soft-deleted products, but they still hold a
-    # PROTECT foreign key, so the raw manager must be consulted.
-    if Product.all_objects.filter(category_id=category.id).exists():
-        raise BusinessRuleError(
-            message=(
-                "This category still contains products (including archived ones). "
-                "Reassign or permanently remove them first."
-            ),
-            code="category_has_products",
-            status_code=409,
-        )
-    category_id = category.id
-    category.delete()
-    logger.info("Category deleted id=%s", category_id)
+    """Remove a category tree while retaining archived products and order history."""
+    from django.utils import timezone
+    from apps.banners.models import Banner
+    from apps.promotions.models import Promotion
+
+    # PostgreSQL row locks prevent new foreign-key references during deletion.
+    root = Category.objects.select_for_update().get(pk=category.pk)
+    levels = [[root.pk]]
+    seen = {root.pk}
+    while True:
+        children = list(Category.objects.select_for_update().filter(
+            parent_id__in=levels[-1]
+        ).exclude(pk__in=seen).order_by("pk").values_list("pk", flat=True))
+        if not children:
+            break
+        seen.update(children)
+        levels.append(children)
+
+    products = Product.all_objects.filter(category_id__in=seen)
+    product_ids = list(products.values_list("pk", flat=True))
+    now = timezone.now()
+    Product.objects.filter(pk__in=product_ids).update(is_deleted=True, deleted_at=now, updated_at=now)
+    products.update(category=None, updated_at=now)
+
+    # Clear category links together with link_type to satisfy the DB constraint.
+    Banner.objects.filter(linked_category_id__in=seen).update(
+        is_active=False, link_type="none", linked_category=None, updated_at=now
+    )
+    Banner.objects.filter(linked_product_id__in=product_ids).update(is_active=False, updated_at=now)
+    # Retain coupon redemptions while disabling and detaching promotions.
+    Promotion.objects.filter(category_id__in=seen).update(
+        category=None, applies_to="products", is_active=False, updated_at=now
+    )
+    for level in reversed(levels):
+        for category_id in level:
+            Category.objects.get(pk=category_id).delete()
+    logger.info("Category tree deleted root=%s categories=%s products_archived=%s", root.pk, len(seen), len(product_ids))
 
 
 def get_category_or_404(identifier) -> Category:

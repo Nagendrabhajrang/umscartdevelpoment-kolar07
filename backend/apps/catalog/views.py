@@ -87,6 +87,13 @@ class CategoryViewSet(BaseModelViewSet):
         )
 
     def destroy(self, request, *args, **kwargs):
+        from common.commerce_security import is_admin, security_enabled
+        from rest_framework.exceptions import PermissionDenied
+        if security_enabled() and not is_admin(request.user):
+            raise PermissionDenied()
+        if request.query_params.get("confirm") != "true":
+            from common.exceptions import BusinessRuleError
+            raise BusinessRuleError(message="Confirm category and product removal first.", code="confirmation_required", status_code=409)
         services.delete_category(self.get_object())
         return Response(status=status.HTTP_204_NO_CONTENT)
 

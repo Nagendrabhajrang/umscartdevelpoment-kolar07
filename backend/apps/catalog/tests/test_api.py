@@ -102,21 +102,61 @@ class CategoryAPITests(TemporaryMediaMixin, APITestCase):
         )
         self.assertEqual(patched.status_code, status.HTTP_200_OK)
 
-        deleted = self.client.delete(f"{self.url}{category.pk}/")
+        deleted = self.client.delete(f"{self.url}{category.pk}/?confirm=true")
         self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
 
-    def test_delete_category_with_products_returns_409(self):
-        product = make_product()
-        response = self.client.delete(f"{self.url}{product.category_id}/")
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertEqual(response.data["error"]["code"], "category_has_products")
-
-    def test_delete_category_with_children_returns_409(self):
-        parent = make_category(name="Has Child")
-        make_child_category(parent=parent, name="The Child")
+    def test_delete_requires_confirmation_and_preserves_history(self):
+        from common.tests.factories import make_customer, make_order
+        from apps.banners.models import Banner
+        from apps.promotions.models import Promotion, CouponRedemption
+        parent = make_category(name="Parent")
+        child = make_child_category(parent=parent, name="Child")
+        product = make_product(category=child)
+        old = make_product(category=parent)
+        old.delete()
+        order = make_order(make_customer(), items=[{"product": product, "unit_price": Decimal("80.00"), "quantity": 1}])
+        banner = Banner.objects.create(title="Category", image="test.png", link_type="category", linked_category=child)
+        product_banner = Banner.objects.create(title="Product", image="test.png", link_type="product", linked_product=product)
+        promo = Promotion.objects.create(name="Offer", applies_to="category", category=child)
+        redemption = CouponRedemption.objects.create(promotion=promo, customer=order.customer, order=order, discount_amount=5)
         response = self.client.delete(f"{self.url}{parent.pk}/")
-        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertEqual(response.data["error"]["code"], "category_has_children")
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Product.objects.filter(pk=product.pk).exists())
+        response = self.client.delete(f"{self.url}{parent.pk}/?confirm=true")
+        self.assertEqual(response.status_code, 204, response.data)
+        self.assertFalse(Category.objects.filter(pk__in=[parent.pk, child.pk]).exists())
+        self.assertFalse(Product.objects.filter(pk=product.pk).exists())
+        for item in (product, old):
+            item = Product.all_objects.get(pk=item.pk)
+            self.assertTrue(item.is_deleted)
+            self.assertIsNone(item.category_id)
+        self.assertEqual(order.items.get().product_id, product.pk)
+        self.assertEqual(CouponRedemption.objects.get(pk=redemption.pk).order_id, order.pk)
+        promo.refresh_from_db()
+        self.assertFalse(promo.is_active)
+        self.assertIsNone(promo.category_id)
+        banner.refresh_from_db()
+        product_banner.refresh_from_db()
+        self.assertFalse(banner.is_active)
+        self.assertEqual(banner.link_type, "none")
+        self.assertFalse(product_banner.is_active)
+
+    def test_empty_category_with_archived_product_can_be_deleted(self):
+        product = make_product()
+        category_id = product.category_id
+        product.delete()
+        response = self.client.delete(f"{self.url}{category_id}/?confirm=true")
+        self.assertEqual(response.status_code, 204)
+        self.assertIsNone(Product.all_objects.get(pk=product.pk).category_id)
+
+    @override_settings(ENFORCE_COMMERCE_ACCESS=True)
+    def test_category_delete_rejected_for_non_admin(self):
+        from apps.accounts.models import User
+        category = make_category()
+        self.client.force_authenticate(user=User.objects.create_user(email="category-customer@example.com", role="CUSTOMER"))
+        response = self.client.delete(f"{self.url}{category.pk}/?confirm=true")
+        self.assertIn(response.status_code, (401, 403))
+        self.assertTrue(Category.objects.filter(pk=category.pk).exists())
 
 
 class ProductAPITests(TemporaryMediaMixin, APITestCase):

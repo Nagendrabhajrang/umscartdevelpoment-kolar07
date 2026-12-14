@@ -131,6 +131,7 @@ class Product(BaseModel, SoftDeleteModel):
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
+        null=True,
         related_name="products",
         help_text="Child category (or parent category for flat catalogs).",
     )

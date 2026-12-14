@@ -21,7 +21,7 @@ export const catalogService = {
   /** `image` may be a File - switches to multipart automatically. */
   updateCategory: (id, payload) =>
     payload.image instanceof File ? postMultipart(`/catalog/categories/${id}/`, payload, "patch") : patch(`/catalog/categories/${id}/`, payload),
-  deleteCategory: (id) => del(`/catalog/categories/${id}/`),
+  deleteCategory: (id) => del(`/catalog/categories/${id}/?confirm=true`),
 
   /* ---------------- Products ---------------- */
   getProducts: (params) => getPaginated("/catalog/products/", params),

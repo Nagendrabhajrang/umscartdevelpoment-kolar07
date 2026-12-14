@@ -273,7 +273,7 @@ export default function CategoriesPage() {
         onConfirm={confirmDelete}
         loading={deleting}
         title="Delete category?"
-        description={`"${deleteTarget?.name}" will be removed. A category that still has products or sub-categories cannot be deleted — move them first.`}
+        description={`Delete "${deleteTarget?.name}" and all its subcategories? Their products will be removed from the store and archived, and past orders will be preserved. Related promotions and banners will be disabled. This cannot be undone.`}
         confirmLabel="Delete category"
       />
     </div>
