@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import logo from "../../assets/usm-cart-logo.jpeg";
+import "./admin-login-visual.css";
 
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import { adminAuthService } from "../../services/adminAuthService";
@@ -313,19 +314,25 @@ export default function AdminLoginPage() {
         : "Sign in with your administrator credentials";
 
   return (
-    <div className="grid min-h-screen place-items-center bg-slate-100 px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-3">
-          <img src={logo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
-          <div>
-            <p className="text-lg font-extrabold tracking-tight text-slate-900">USM Mart</p>
-            <p className="text-xs font-medium text-slate-500">Store administration</p>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{heading}</h1>
-          <p className="mt-1 text-xs text-slate-500">{subheading}</p>
+    <div className="usm-admin-login grid min-h-screen place-items-center px-4 py-10">
+      <div className="usm-admin-login__frame">
+      <div className="usm-admin-login__intro" aria-hidden="true">
+        <span className="usm-admin-login__eyebrow">USM MART • ADMIN CONSOLE</span>
+        <h2>Your store.<br /><em>Your command.</em></h2>
+        <p>A clearer view of your business, all in one place.</p>
+        <div className="usm-admin-login__tag"><span></span> YOUR WORKSPACE AWAITS</div>
+      </div>
+      <div className="usm-admin-login__form w-full max-w-md">
+        <div className="usm-admin-login__card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="usm-admin-login__badge" aria-hidden="true"><img src={logo} alt="" /></div>
+          {screen === "password" ? (
+            <h1 className="usm-admin-login__title">Sign in</h1>
+          ) : (
+            <>
+              <h1 className="text-lg font-extrabold tracking-tight text-slate-900">{heading}</h1>
+              <p className="mt-1 text-xs text-slate-500">{subheading}</p>
+            </>
+          )}
 
           {sessionLost && screen === "password" ? (
             <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
@@ -626,6 +633,7 @@ export default function AdminLoginPage() {
         <p className="mt-6 text-center text-[11px] text-slate-400">
           Authorised staff only. Sign-in attempts are rate limited.
         </p>
+      </div>
       </div>
     </div>
   );

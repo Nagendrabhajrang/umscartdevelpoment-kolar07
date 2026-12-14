@@ -16,7 +16,8 @@ export const catalogService = {
     return Array.isArray(data) ? data : data?.results ?? [];
   },
   getCategory: (id) => get(`/catalog/categories/${id}/`),
-  createCategory: (payload) => post("/catalog/categories/", payload),
+  createCategory: (payload) =>
+    payload.image instanceof File ? postMultipart("/catalog/categories/", payload) : post("/catalog/categories/", payload),
   /** `image` may be a File - switches to multipart automatically. */
   updateCategory: (id, payload) =>
     payload.image instanceof File ? postMultipart(`/catalog/categories/${id}/`, payload, "patch") : patch(`/catalog/categories/${id}/`, payload),

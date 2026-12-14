@@ -1,6 +1,9 @@
 """CRUD, filtering, pagination and validation tests for the catalog API."""
 
 from decimal import Decimal
+from tempfile import TemporaryDirectory
+
+from django.test import override_settings
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
@@ -16,11 +19,31 @@ PNG_BYTES = (
 )
 
 
-class CategoryAPITests(APITestCase):
+def upload():
+    return SimpleUploadedFile("photo.png", PNG_BYTES, content_type="image/png")
+
+
+class TemporaryMediaMixin:
+    def setUp(self):
+        super().setUp()
+        media = TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        override = override_settings(MEDIA_ROOT=media.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+
+class CategoryAPITests(TemporaryMediaMixin, APITestCase):
     url = "/api/v1/catalog/categories/"
 
+    def test_create_requires_image(self):
+        response = self.client.post(self.url, {"name": "No Image"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", response.data["error"]["details"])
+        self.assertFalse(Category.objects.filter(name="No Image").exists())
+
     def test_create_parent_category(self):
-        response = self.client.post(self.url, {"name": "Beverages"}, format="json")
+        response = self.client.post(self.url, {"name": "Beverages", "image": upload()}, format="multipart")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["slug"], "beverages")
         self.assertIsNone(response.data["parent"])
@@ -28,7 +51,7 @@ class CategoryAPITests(APITestCase):
     def test_create_child_category(self):
         parent = make_category(name="Parent")
         response = self.client.post(
-            self.url, {"name": "Child", "parent": parent.pk}, format="json"
+            self.url, {"name": "Child", "parent": parent.pk, "image": upload()}, format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["parent"], parent.pk)
@@ -37,7 +60,7 @@ class CategoryAPITests(APITestCase):
         parent = make_category(name="Parent")
         make_child_category(parent=parent, name="Child")
         response = self.client.post(
-            self.url, {"name": "Child", "parent": parent.pk}, format="json"
+            self.url, {"name": "Child", "parent": parent.pk, "image": upload()}, format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(response.data["error"]["code"], "duplicate_category")
@@ -96,10 +119,11 @@ class CategoryAPITests(APITestCase):
         self.assertEqual(response.data["error"]["code"], "category_has_children")
 
 
-class ProductAPITests(APITestCase):
+class ProductAPITests(TemporaryMediaMixin, APITestCase):
     url = "/api/v1/catalog/products/"
 
     def setUp(self):
+        super().setUp()
         self.category = make_category(name="Groceries")
 
     def _payload(self, **overrides):
@@ -108,12 +132,26 @@ class ProductAPITests(APITestCase):
             "category": self.category.pk,
             "mrp": "500.00",
             "selling_price": "450.00",
+            "image": upload(),
         }
         payload.update(overrides)
         return payload
 
+    def test_create_requires_image(self):
+        payload = self._payload()
+        payload.pop("image")
+        response = self.client.post(self.url, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("image", response.data["error"]["details"])
+        self.assertFalse(Product.objects.filter(name=payload["name"]).exists())
+
+    def test_legacy_product_without_image_can_still_be_updated(self):
+        product = make_product(category=self.category)
+        response = self.client.patch(f"{self.url}{product.pk}/", {"brand": "Updated"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
     def test_create_product_generates_sku_slug_and_stock_row(self):
-        response = self.client.post(self.url, self._payload(), format="json")
+        response = self.client.post(self.url, self._payload(), format="multipart")
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["sku"].startswith("SKU-"))
         self.assertEqual(response.data["slug"], "test-rice-5kg")
@@ -122,7 +160,7 @@ class ProductAPITests(APITestCase):
 
     def test_create_with_initial_quantity_sets_stock(self):
         response = self.client.post(
-            self.url, self._payload(initial_quantity=17), format="json"
+            self.url, self._payload(initial_quantity=17), format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         product = Product.objects.get(pk=response.data["id"])
@@ -130,22 +168,22 @@ class ProductAPITests(APITestCase):
 
     def test_selling_price_above_mrp_returns_400(self):
         response = self.client.post(
-            self.url, self._payload(mrp="100.00", selling_price="200.00"), format="json"
+            self.url, self._payload(mrp="100.00", selling_price="200.00"), format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_duplicate_sku_returns_409(self):
-        self.client.post(self.url, self._payload(sku="DUP-1", name="First"), format="json")
+        self.client.post(self.url, self._payload(sku="DUP-1", name="First"), format="multipart")
         response = self.client.post(
-            self.url, self._payload(sku="DUP-1", name="Second"), format="json"
+            self.url, self._payload(sku="DUP-1", name="Second"), format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertEqual(response.data["error"]["code"], "duplicate_sku")
 
     def test_duplicate_barcode_returns_409(self):
-        self.client.post(self.url, self._payload(barcode="111", name="First"), format="json")
+        self.client.post(self.url, self._payload(barcode="111", name="First"), format="multipart")
         response = self.client.post(
-            self.url, self._payload(barcode="111", name="Second"), format="json"
+            self.url, self._payload(barcode="111", name="Second"), format="multipart"
         )
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
 

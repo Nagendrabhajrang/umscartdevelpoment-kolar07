@@ -1,0 +1,33 @@
+/* Login only. All password, MFA and recovery forms remain unchanged. */
+.usm-admin-login { position: relative; isolation: isolate; overflow: hidden; background: #101831 url('./admin-login-background.jpg') center/cover no-repeat; }
+.usm-admin-login::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, rgba(10,16,38,.92), rgba(19,24,54,.79) 57%, rgba(17,19,45,.7)); }
+.usm-admin-login::after { content: ''; position: absolute; width: 400px; height: 400px; left: -170px; bottom: -210px; border: 1px solid rgba(164,169,255,.22); border-radius: 50%; box-shadow: 0 0 0 48px rgba(163,164,255,.035), 0 0 0 100px rgba(163,164,255,.025); pointer-events: none; z-index: -1; }
+.usm-admin-login__frame { width: min(1070px, 100%); display: grid; grid-template-columns: 1fr minmax(340px, 448px); align-items: center; gap: clamp(48px, 8vw, 120px); }
+.usm-admin-login__intro { color: white; }
+.usm-admin-login__eyebrow { color: #c7c8ff; font-size: 10px; font-weight: 800; letter-spacing: .2em; }
+.usm-admin-login__intro h2 { margin: 24px 0 18px; font-size: clamp(48px, 5vw, 70px); line-height: 1.06; letter-spacing: -.05em; font-weight: 800; }
+.usm-admin-login__intro h2 em { font-family: Georgia, serif; color: #c3c3ff; font-weight: 400; }
+.usm-admin-login__intro p { max-width: 330px; color: #c5cce4; font-size: 16px; line-height: 1.7; }
+.usm-admin-login__tag { display: inline-flex; gap: 10px; align-items: center; margin-top: 34px; padding: 11px 15px; border: 1px solid rgba(193,196,255,.25); border-radius: 99px; background: rgba(255,255,255,.06); color: #d9dafa; font-size: 10px; letter-spacing: .1em; font-weight: 700; }
+.usm-admin-login__tag span { width: 7px; height: 7px; border-radius: 50%; background: #a6e9d0; box-shadow: 0 0 12px #a6e9d0; }
+.usm-admin-login__form { perspective: 1200px; }
+.usm-admin-login__brand p:first-child { color: #fff; }
+.usm-admin-login__brand p:last-child { color: #c7cee5; }
+.usm-admin-login__brand img { box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.usm-admin-login__card { border-radius: 24px; padding: 38px; background: rgba(255,255,255,.97); box-shadow: 0 30px 75px rgba(0,0,0,.36), 0 2px 0 rgba(255,255,255,.7) inset; transition: transform .35s ease, box-shadow .35s ease; }
+.usm-admin-login__card:hover { transform: translateY(-5px) rotateY(-2deg); box-shadow: 0 36px 85px rgba(0,0,0,.44); }
+.usm-admin-login__card:focus-within { transform: none; }
+.usm-admin-login__card button { transition: transform .2s, box-shadow .2s, background-color .2s; }
+.usm-admin-login__card button:not(:disabled):hover { transform: translateY(-2px); }
+.usm-admin-login__form > p { color: #c7cee5; }
+@media (max-width: 767px) { .usm-admin-login { padding: 40px 20px; } .usm-admin-login__frame { display: block; max-width: 448px; } .usm-admin-login__intro { padding: 0 0 28px; } .usm-admin-login__intro h2 { font-size: 40px; margin: 12px 0 9px; } .usm-admin-login__intro p { font-size: 14px; } .usm-admin-login__tag { display: none; } .usm-admin-login__card { padding: 26px; } }
+@media (prefers-reduced-motion: reduce) { .usm-admin-login__card, .usm-admin-login__card button { transition: none; } .usm-admin-login__card:hover, .usm-admin-login__card button:not(:disabled):hover { transform: none; } }
+
+/* Reference-style overlapping logo; login inputs and MFA stay unchanged. */
+.usm-admin-login__form { padding-top: 55px; }
+.usm-admin-login__card { position: relative; padding-top: 72px; }
+.usm-admin-login__badge { position: absolute; top: -55px; left: 50%; transform: translateX(-50%); width: 110px; height: 110px; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 -7px 16px rgba(0,0,0,.06); }
+.usm-admin-login__badge img { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; }
+@media (max-width: 767px) { .usm-admin-login__card { padding-top: 65px; } .usm-admin-login__badge { top: -48px; width: 96px; height: 96px; } .usm-admin-login__badge img { width: 68px; height: 68px; } }
+
+.usm-admin-login__title { text-align: center; font-size: 26px; line-height: 1.2; font-weight: 800; letter-spacing: -.035em; color: #172033; }

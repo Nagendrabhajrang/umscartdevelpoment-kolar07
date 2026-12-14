@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import "./home-motion.css";
+import "./home-categories.css";
+import HomeCategoryImage from "./HomeCategoryImage";
 import { useFetch } from "../../hooks";
 import { bannerService } from "../../services/bannerService";
 import { catalogService } from "../../services/catalogService";
@@ -63,32 +65,26 @@ export default function HomePage() {
         </div>
 
         {categories.loading ? (
-          <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10">
+          <div className="home-category-grid" aria-label="Loading categories" aria-busy="true">
             {Array.from({ length: 10 }).map((_, i) => (
-              <div key={i} className="flex flex-col items-center gap-2">
-                <Skeleton className="h-16 w-16 rounded-2xl" />
-                <Skeleton className="h-2.5 w-12" />
+              <div key={i} className="home-category-skeleton">
+                <Skeleton className="h-24 w-24 rounded-full" />
+                <Skeleton className="h-3 w-20 rounded-full" />
               </div>
             ))}
           </div>
+        ) : categories.error ? (
+          <p className="home-category-message">Categories are temporarily unavailable. Please try again later.</p>
+        ) : topCategories.length === 0 ? (
+          <p className="home-category-message">No categories available just yet.</p>
         ) : (
-          <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10">
+          <div className="home-category-grid">
             {topCategories.map((c) => (
-              <Link
-                key={c.id}
-                to={`/products?category=${c.id}`}
-                className="home-category group flex h-full flex-col items-center justify-start gap-2 rounded-2xl bg-white p-2.5 text-center shadow-card ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:shadow-card-hover"
-              >
-                <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100 transition group-hover:ring-brand-300">
-                  {c.image ? (
-                    <img src={c.image} alt="" className="h-full w-full object-cover" loading="lazy" />
-                  ) : (
-                    <span className="text-lg font-bold text-brand-600">{c.name?.[0]}</span>
-                  )}
+              <Link key={c.id} to={`/products?category=${c.id}`} className="home-round-category">
+                <span className="home-round-category__ring">
+                  <HomeCategoryImage key={c.image || "fallback"} image={c.image} name={c.name} />
                 </span>
-                <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-slate-700">
-                  {c.name}
-                </span>
+                <span className="home-round-category__name">{c.name}</span>
               </Link>
             ))}
           </div>

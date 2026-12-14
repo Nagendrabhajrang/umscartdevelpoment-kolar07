@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import "./login-visual.css";
+import logo from "../../assets/usm-cart-logo.jpeg";
 
 import Button from "../../components/common/Button";
 import { useAuth } from "../../context/AuthContext";
@@ -237,23 +239,20 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="container-page py-10">
-      <div className="mx-auto w-full max-w-md">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="mb-6 flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-black text-white">
-              U
-            </span>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-                {step === "email" ? "Sign in to USM Mart" : "Enter your code"}
-              </h1>
-              <p className="text-xs text-slate-500">
-                {step === "email"
-                  ? `We'll email you a ${expectedOtpLength}-digit code - no password needed.`
-                  : `Sent to ${emailHint || maskEmail(cleanedEmail)}`}
-              </p>
-            </div>
+    <div className="usm-customer-login">
+      <div className="usm-customer-login__frame">
+        <div className="usm-customer-login__intro">
+          <span className="usm-customer-login__eyebrow">A LITTLE MORE JOY IN EVERYDAY</span>
+          <h2>Good food.<br /><em>Great days.</em></h2>
+          <p>Fresh finds and everyday favourites, all in one place.</p>
+          <div className="usm-customer-login__tag">✦ &nbsp; A better way to shop</div>
+        </div>
+      <div className="usm-customer-login__form mx-auto w-full max-w-md">
+        <div className="usm-customer-login__card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="usm-customer-login__badge" aria-hidden="true"><img src={logo} alt="" /></div>
+          <div className="usm-customer-login__heading">
+            <h1>{step === "email" ? "Sign in" : "Enter your code"}</h1>
+            {step === "code" ? <p>Sent to {emailHint || maskEmail(cleanedEmail)}</p> : null}
           </div>
 
           {/* Arriving from checkout: say why, and promise the basket is safe. */}
@@ -310,11 +309,7 @@ export default function LoginPage() {
                 <p className="mt-2 text-xs font-medium text-rose-600" role="alert">
                   {error}
                 </p>
-              ) : (
-                <p className="mt-2 text-xs text-slate-500">
-                  New here? An account is created automatically with your email.
-                </p>
-              )}
+              ) : null}
 
               <Button
                 type="submit"
@@ -414,12 +409,7 @@ export default function LoginPage() {
           )}
         </div>
 
-        <p className="mt-5 text-center text-xs text-slate-500">
-          Looking for the store?{" "}
-          <Link to="/" className="font-semibold text-brand-700 hover:text-brand-800">
-            Continue browsing
-          </Link>
-        </p>
+      </div>
       </div>
     </div>
   );

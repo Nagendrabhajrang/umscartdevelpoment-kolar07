@@ -132,6 +132,8 @@ class CategoryWriteSerializer(serializers.ModelSerializer):
                     code="duplicate_category",
                     details={"name": name, "parent": parent.id if parent else None},
                 )
+        if self.instance is None and not attrs.get("image"):
+            raise serializers.ValidationError({"image": "A category image is required."})
         return attrs
 
 
@@ -291,6 +293,8 @@ class ProductWriteSerializer(serializers.ModelSerializer):
                     code="duplicate_barcode",
                     details={"barcode": barcode},
                 )
+        if self.instance is None and not attrs.get("image"):
+            raise serializers.ValidationError({"image": "A product image is required."})
         return attrs
 
     def validate_image(self, value):

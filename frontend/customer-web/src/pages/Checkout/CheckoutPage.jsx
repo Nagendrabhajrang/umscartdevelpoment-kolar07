@@ -5,6 +5,7 @@ import { orderService } from "../../services/orderService";
 import { authService } from "../../services/authService";
 import { addressService } from "../../services/addressService";
 import { storeService } from "../../services/storeService";
+import { paymentOptions, availableMethod } from "./payment-options.mjs";
 import { paymentService } from "../../services/paymentService";
 import { cartService } from "../../services/cartService";
 import { promotionService } from "../../services/promotionService";
@@ -77,7 +78,9 @@ export default function CheckoutPage() {
   const [couponError, setCouponError] = useState(null);
   const [availableCoupons, setAvailableCoupons] = useState([]);
   const [store, setStore] = useState(null);
-  const [method, setMethod] = useState("cod");
+  const [paymentSettingsStatus, setPaymentSettingsStatus] = useState("loading");
+  const [paymentSettingsRetry, setPaymentSettingsRetry] = useState(0);
+  const [method, setMethod] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   /*
    * A UPI order is not finished the moment it is created: the customer still has
@@ -154,30 +157,30 @@ export default function CheckoutPage() {
     };
   }, []);
 
-  // Payment options come from the store settings, not hardcoded.
+  // Re-fetch when the page gains focus or store data is invalidated. Never
+  // assume a payment method is enabled when the settings cannot be read.
   useEffect(() => {
     let alive = true;
-    storeService
-      .getSettings()
-      .then((settings) => {
-        if (!alive) return;
-        setStore(settings);
-        // Never leave the customer on a method the store has switched off.
-        setMethod((current) => {
-          if (current === "upi" && !settings.upi_enabled) return "cod";
-          if (current === "cod" && !settings.cod_enabled) {
-            return settings.upi_enabled ? "upi" : "cod";
-          }
-          return current;
-        });
-      })
-      .catch(() => {
-        /* settings are a nicety here: checkout still works with COD */
-      });
-    return () => {
-      alive = false;
-    };
-  }, [dataVersion]);
+    setStore(null);
+    setPaymentSettingsStatus("loading");
+    storeService.getSettings().then((settings) => {
+      if (!alive) return;
+      if (typeof settings?.cod_enabled !== "boolean" || typeof settings?.upi_enabled !== "boolean") {
+        throw new Error("Incomplete payment settings");
+      }
+      setStore(settings);
+      setMethod((current) => availableMethod(settings, current));
+      if (!settings.upi_enabled) setUpiSheet(false);
+      setPaymentSettingsStatus("ready");
+    }).catch(() => {
+      if (!alive) return;
+      setStore(null);
+      setMethod(null);
+      setUpiSheet(false);
+      setPaymentSettingsStatus("error");
+    });
+    return () => { alive = false; };
+  }, [dataVersion, paymentSettingsRetry]);
 
   /*
    * Prefill the form with what the account already knows.
@@ -283,6 +286,11 @@ export default function CheckoutPage() {
   };
 
   const placeOrder = async () => {
+    const options = paymentOptions(store);
+    if (paymentSettingsStatus !== "ready" || !method || !options[method]) {
+      notify.error("Payment options are unavailable. Please refresh and try again.");
+      return;
+    }
     /*
      * A UPI order without a reference is exactly the order the store cannot
      * match to a payment, so it is never created: the popup opens instead.
@@ -460,17 +468,10 @@ export default function CheckoutPage() {
   }
 
   const blocked = preview.store_open === false || preview.minimum_order_met === false;
-  const codOffered = store ? store.cod_enabled !== false : true;
-  /*
-   * UPI is offered when the admin left it on AND the store actually has a UPI ID,
-   * or when the ID exists and the flag was never written (an older settings row).
-   * An explicit `upi_enabled: false` is still respected - that is the admin's
-   * switch, not a fallback.
-   */
-  const upiOffered =
-    store?.upi_enabled === false
-      ? false
-      : Boolean(store?.upi_enabled || store?.upi_id);
+  const options = paymentOptions(store);
+  const codOffered = options.cod;
+  const upiOffered = options.upi;
+  const paymentUnavailable = paymentSettingsStatus !== "ready" || !method || !options[method];
   const hasSavedAddresses = Boolean(addresses?.length);
 
   return (
@@ -620,6 +621,15 @@ export default function CheckoutPage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-bold text-slate-900">Payment method</h2>
             <div className="mt-3 space-y-2">
+              {paymentSettingsStatus === "loading" ? <p role="status" className="text-xs text-slate-600">Loading payment methods…</p> : null}
+              {paymentSettingsStatus === "error" ? (
+                <div role="alert" className="text-xs text-rose-700">
+                  Could not load payment methods. <button type="button" className="font-bold underline" onClick={() => setPaymentSettingsRetry((n) => n + 1)}>Try again</button>
+                </div>
+              ) : null}
+              {paymentSettingsStatus === "ready" && !codOffered && !upiOffered ? (
+                <p role="status" className="text-xs text-amber-800">No payment methods are available right now. Please try again later.</p>
+              ) : null}
               {codOffered ? (
                 <MethodOption
                   checked={method === "cod"}
@@ -680,7 +690,7 @@ export default function CheckoutPage() {
              * reference is typed this is just a receipt line, with one way back
              * into the popup to correct it.
              */}
-            {method === "upi" ? (
+            {upiOffered && method === "upi" ? (
               <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-brand-800">
@@ -853,7 +863,7 @@ export default function CheckoutPage() {
               className="mt-4"
               onClick={placeOrder}
               loading={submitting}
-              disabled={blocked}
+              disabled={blocked || paymentUnavailable}
             >
               Place order · {formatMoney(preview.grand_total)}
             </Button>
@@ -865,6 +875,8 @@ export default function CheckoutPage() {
                     "The store is closed right now."
                   : `Minimum order is ${formatMoney(preview.minimum_order_value)}.`}
               </p>
+            ) : paymentUnavailable ? (
+              <p className="mt-2 text-center text-[11px] text-slate-500">Choose an available payment method to place an order.</p>
             ) : (
               <p className="mt-2 text-center text-[11px] text-slate-500">
                 {method === "upi"

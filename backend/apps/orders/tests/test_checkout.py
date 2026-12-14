@@ -264,6 +264,15 @@ class CheckoutServiceTests(TestCase):
                      payment_method=PaymentMethod.COD)
         self.assertEqual(ctx.exception.code, "cod_disabled")
 
+    def test_both_disabled_rejects_both_payment_methods(self):
+        make_store(cod_enabled=False, upi_enabled=False)
+        self._fill_cart()
+        for method, code in ((PaymentMethod.COD, "cod_disabled"), (PaymentMethod.UPI, "upi_disabled")):
+            with self.subTest(method=method):
+                with self.assertRaises(BusinessRuleError) as ctx:
+                    checkout(customer=self.customer, address=self.address, payment_method=method)
+                self.assertEqual(ctx.exception.code, code)
+
     def test_invalid_payment_method_is_rejected(self):
         self._fill_cart()
         with self.assertRaises(BusinessRuleError):

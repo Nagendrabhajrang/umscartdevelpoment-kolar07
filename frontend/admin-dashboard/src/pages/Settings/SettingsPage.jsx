@@ -183,7 +183,7 @@ function PaymentsTab({ settings, onError }) {
   const { notify } = useNotification();
   const { refresh, bumpDataVersion } = useStore();
   const {
-    register, handleSubmit, setError, getValues, reset, formState: { errors },
+    register, handleSubmit, setError, getValues, reset, watch, formState: { errors },
   } = useForm({
     resolver: zodResolver(settingsSchema.partial()),
     defaultValues: {
@@ -260,6 +260,13 @@ function PaymentsTab({ settings, onError }) {
           </span>
         </label>
       </div>
+
+      {!watch("upi_enabled") && !watch("cod_enabled") ? (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+          Both methods are off. Customers cannot place orders until at least one method is enabled and saved.
+        </p>
+      ) : null}
+      <p className="text-xs text-slate-500">Save changes to update checkout. An enabled UPI method also requires a valid store UPI ID.</p>
 
       <Input label="UPI ID (VPA)" placeholder="store@bank" {...register("upi_id")} error={errors.upi_id?.message} />
       <Input label="Payee name" placeholder="Name shown in the UPI app" {...register("upi_payee_name")} error={errors.upi_payee_name?.message} />

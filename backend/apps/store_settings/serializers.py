@@ -61,12 +61,6 @@ class StoreSettingsSerializer(serializers.ModelSerializer):
                     )
                 }
             )
-        if not attrs.get("cod_enabled", getattr(self.instance, "cod_enabled", True)) and not attrs.get(
-            "upi_enabled", getattr(self.instance, "upi_enabled", True)
-        ):
-            raise serializers.ValidationError(
-                "At least one payment method (COD or UPI) must remain enabled."
-            )
         return attrs
 
 
@@ -111,18 +105,6 @@ class StoreSettingsUpdateSerializer(serializers.ModelSerializer):
                     "free_delivery_threshold": (
                         "The free delivery threshold cannot be lower than the "
                         "minimum order value."
-                    )
-                }
-            )
-
-        if not self._current(attrs, "cod_enabled") and not self._current(
-            attrs, "upi_enabled"
-        ):
-            raise serializers.ValidationError(
-                {
-                    "detail": (
-                        "At least one payment method (COD or UPI) must remain "
-                        "enabled."
                     )
                 }
             )

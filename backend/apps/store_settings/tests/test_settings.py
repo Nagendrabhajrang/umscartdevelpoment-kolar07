@@ -203,14 +203,19 @@ class StoreSettingsAPITests(APITestCase):
         self.assertEqual(response.data["delivery_eta_minutes"], 30)
         self.assertEqual(response.data["delivery_eta_minutes"], 30)
 
-    def test_cannot_disable_both_payment_methods(self):
+    def test_payment_switches_are_saved_and_returned_without_cache(self):
         make_store(cod_enabled=True, upi_enabled=True)
-        response = self.client.patch(
-            "/api/v1/store-settings/",
-            {"cod_enabled": False, "upi_enabled": False},
-            format="json",
-        )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        for cod, upi in ((True, False), (False, True), (False, False), (True, True)):
+            with self.subTest(cod=cod, upi=upi):
+                response = self.client.patch(
+                    "/api/v1/store-settings/",
+                    {"cod_enabled": cod, "upi_enabled": upi}, format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                public = self.client.get("/api/v1/store-settings/")
+                self.assertIs(public.data["cod_enabled"], cod)
+                self.assertIs(public.data["upi_enabled"], upi)
+                self.assertIn("no-store", public["Cache-Control"])
 
     def test_free_delivery_threshold_below_minimum_returns_400(self):
         make_store(minimum_order_value=Decimal("500"),

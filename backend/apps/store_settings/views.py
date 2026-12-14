@@ -29,9 +29,12 @@ class StoreSettingsView(APIView):
     @extend_schema(responses={200: StoreSettingsSerializer}, tags=["Store Settings"])
     def get(self, request):
         settings_obj = selectors.get_store_settings()
-        return Response(
+        response = Response(
             StoreSettingsSerializer(settings_obj, context={"request": request}).data
         )
+        # Payment switches must not be served from a stale shared/browser cache.
+        response["Cache-Control"] = "no-store, private"
+        return response
 
     @extend_schema(
         request=StoreSettingsUpdateSerializer,

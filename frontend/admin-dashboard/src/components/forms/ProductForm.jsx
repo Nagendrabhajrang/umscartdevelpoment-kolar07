@@ -23,6 +23,7 @@ import { useNotification } from "../../context/NotificationContext";
 export default function ProductForm({ product = null, categories = [], onSaved, onCancel }) {
   const { notify } = useNotification();
   const [saving, setSaving] = useState(false);
+  const [imageError, setImageError] = useState("");
   const [preview, setPreview] = useState(product?.image_url || product?.primary_image || null);
   const isEdit = Boolean(product?.id);
 
@@ -63,14 +64,23 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
 
   const onFile = (e) => {
     const file = e.target.files?.[0];
-    if (file) setPreview(URL.createObjectURL(file));
+    if (file) {
+      setPreview(URL.createObjectURL(file));
+      setImageError("");
+    }
   };
 
   const submit = async (values) => {
+    const file = document.getElementById("product-image")?.files?.[0];
+    if (!isEdit && !file) {
+      setImageError("Please choose a product image.");
+      document.getElementById("product-image")?.focus();
+      return;
+    }
+    setImageError("");
     setSaving(true);
     try {
       const payload = cleanPayload(values);
-      const file = document.getElementById("product-image")?.files?.[0];
       if (file) payload.image = file;
 
       const saved = isEdit
@@ -138,7 +148,7 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
       </div>
 
       <div>
-        <span className="mb-1 block text-xs font-semibold text-slate-600">Product image</span>
+        <span className="mb-1 block text-xs font-semibold text-slate-600">Product image {!isEdit && <span className="text-rose-600">*</span>}</span>
         <div className="flex items-center gap-3">
           <label htmlFor="product-image" className="grid h-20 w-20 cursor-pointer place-items-center overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 transition hover:border-brand-400 hover:text-brand-500">
             {preview ? (
@@ -147,12 +157,13 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
               <ImagePlus className="h-6 w-6" aria-hidden="true" />
             )}
           </label>
-          <input id="product-image" type="file" accept="image/*" onChange={onFile} className="sr-only" />
+          <input id="product-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={onFile} className="sr-only" required={!isEdit} aria-label="Product image" aria-invalid={Boolean(imageError)} aria-describedby={imageError ? "product-image-error" : undefined} />
           <p className="text-xs text-slate-500">
-            JPG or PNG. Leave empty to keep the current image.
+            {isEdit ? "Leave empty to keep the current image." : "Choose a JPG, PNG, WebP or GIF image."}
             {product?.image_url && <span className="mt-0.5 block text-slate-400">Current: {product.image_url.split("/").pop()}</span>}
           </p>
         </div>
+        {imageError ? <p id="product-image-error" role="alert" className="mt-1 text-xs text-rose-600">{imageError}</p> : null}
       </div>
 
       <div className="sticky bottom-0 -mx-5 -mb-4 flex justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3">
