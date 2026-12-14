@@ -31,13 +31,14 @@ export default function OrdersPage() {
   const rows = status ? list.rows.filter((o) => o.status === status) : list.rows;
 
   return (
-    <div className="container-page py-6">
-      <header className="mb-4">
+    <div className="container-page py-6 usm-page usm-orders">
+      <header className="usm-page-hero usm-orders__hero">
+        <span className="usm-page-hero__eyebrow" aria-hidden="true">YOUR ORDERS, ALL IN ONE PLACE</span>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">My orders</h1>
         <p className="mt-1 text-sm text-slate-600">Track deliveries and reorder favourites.</p>
       </header>
 
-      <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1">
+      <div className="usm-orders__filters no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <button
             key={f.value}
@@ -69,7 +70,7 @@ export default function OrdersPage() {
           action={<Button as={Link} to="/products" size="lg">Start shopping</Button>}
         />
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="usm-orders__list space-y-2.5">
           {rows.map((o) => (
             <li key={o.id}>
               <Link

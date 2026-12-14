@@ -52,7 +52,7 @@ export default function ProductDetailsPage() {
   const discount = Math.round(Number(product.discount_percent) || 0);
 
   return (
-    <div className="container-page py-5">
+    <div className="container-page py-5 usm-page usm-product-detail">
       <nav className="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
         <Link to="/" className="hover:text-brand-700">Home</Link>
         <span aria-hidden="true">/</span>
@@ -69,7 +69,7 @@ export default function ProductDetailsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Image */}
-        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="usm-product-detail__image relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4">
           {image ? (
             <img src={image} alt={product.name} className="mx-auto aspect-square w-full max-w-md object-contain" />
           ) : (
@@ -88,7 +88,7 @@ export default function ProductDetailsPage() {
         </div>
 
         {/* Buy box */}
-        <div>
+        <div className="usm-product-detail__buy">
           <div className="flex flex-wrap items-center gap-1.5">
             {product.brand ? <Badge tone="info">{product.brand}</Badge> : null}
             {product.is_vegetarian ? <Badge tone="success">Veg</Badge> : null}

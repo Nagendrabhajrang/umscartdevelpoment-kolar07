@@ -48,7 +48,7 @@ export default function NavBar() {
   const delivery = settings?.delivery_eta_minutes;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="usm-navigation sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="container-page flex h-16 min-w-0 items-center gap-2 sm:gap-3">
         <button
           type="button"
@@ -121,7 +121,7 @@ export default function NavBar() {
                     />
                     <div
                       role="menu"
-                      className="absolute right-0 top-11 z-20 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+                      className="usm-navigation__account absolute right-0 top-11 z-20 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
                     >
                       <Link
                         to="/profile"
@@ -189,7 +189,7 @@ export default function NavBar() {
 
       {/* Mobile nav drawer */}
       {menuOpen ? (
-        <nav className="border-t border-slate-200 bg-white px-4 py-2 lg:hidden" aria-label="Mobile">
+        <nav className="usm-navigation__mobile border-t border-slate-200 bg-white px-4 py-2 lg:hidden" aria-label="Mobile">
           {[
             ["/", "Home"],
             ["/categories", "Categories"],

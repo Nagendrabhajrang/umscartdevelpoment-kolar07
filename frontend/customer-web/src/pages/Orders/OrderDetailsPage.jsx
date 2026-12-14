@@ -162,7 +162,7 @@ export default function OrderDetailsPage() {
   const cancelled = order.status === "cancelled";
 
   return (
-    <div className="container-page py-6">
+    <div className="container-page py-6 usm-page usm-order-detail">
       <nav className="mb-3 flex items-center gap-1.5 text-xs text-slate-500" aria-label="Breadcrumb">
         <Link to="/orders" className="hover:text-brand-700">My orders</Link>
         <span aria-hidden="true">/</span>

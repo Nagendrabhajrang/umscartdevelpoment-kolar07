@@ -58,8 +58,9 @@ export default function HelpPage() {
   const storeName = settings?.store_name || "USM Mart";
 
   return (
-    <div className="container-page py-6">
-      <header className="max-w-2xl">
+    <div className="container-page py-6 usm-page usm-help">
+      <header className="usm-page-hero usm-help__hero">
+        <span className="usm-page-hero__eyebrow" aria-hidden="true">HERE WHEN YOU NEED US</span>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Help &amp; contact</h1>
         <p className="mt-1 text-sm text-slate-600">
           Answers to the usual questions, and a direct line to {storeName}.
@@ -67,7 +68,7 @@ export default function HelpPage() {
       </header>
 
       {/* Contact cards */}
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      <div className="usm-help__contacts mt-5 grid gap-3 sm:grid-cols-3">
         <ContactCard
           title="Call the store"
           value={phone || "Not published"}
@@ -115,7 +116,7 @@ export default function HelpPage() {
       ) : null}
 
       {/* FAQ */}
-      <section className="mt-6">
+      <section className="usm-help__faq mt-6">
         <h2 className="text-lg font-bold text-slate-900">Frequently asked</h2>
         <p className="mt-0.5 text-sm text-slate-600">Tap a question to expand it.</p>
 

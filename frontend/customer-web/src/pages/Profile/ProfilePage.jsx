@@ -99,11 +99,14 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="container-page py-6">
-      <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">My profile</h1>
-      <p className="mt-1 text-sm text-slate-600">Your primary email login, mobile details, and account shortcuts.</p>
+    <div className="container-page py-6 usm-page usm-profile">
+      <header className="usm-page-hero usm-profile__hero">
+        <span className="usm-page-hero__eyebrow" aria-hidden="true">YOUR ACCOUNT, YOUR WAY</span>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">My profile</h1>
+        <p className="mt-1 text-sm text-slate-600">Your primary email login, mobile details, and account shortcuts.</p>
+      </header>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="usm-profile__content mt-4 grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex items-center gap-3.5">
             <LetterAvatar

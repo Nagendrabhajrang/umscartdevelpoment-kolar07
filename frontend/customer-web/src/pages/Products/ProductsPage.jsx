@@ -48,14 +48,16 @@ export default function ProductsPage() {
   };
 
   return (
-    <div className="container-page py-6">
-      <header className="mb-4">
+    <div className="container-page py-6 usm-page usm-products">
+      <header className="usm-page-hero usm-products__hero">
+        <span className="usm-page-hero__eyebrow" aria-hidden="true">THE EVERYDAY GROCERY EDIT</span>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">All products</h1>
         <p className="mt-1 text-sm text-slate-600">
           Fresh produce, pantry staples and everyday needs.
         </p>
       </header>
 
+      <div className="usm-products__filters">
       <ProductFilters
         categories={categories}
         value={filters}
@@ -63,7 +65,8 @@ export default function ProductsPage() {
         count={list.loading ? undefined : list.count}
       />
 
-      <div className="mt-5">
+      </div>
+      <div className="mt-5 usm-products__grid">
         {list.error ? (
           <ErrorState error={list.error} onRetry={list.reload} title="Products did not load" />
         ) : (
