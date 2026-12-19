@@ -24,6 +24,7 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
   const { notify } = useNotification();
   const [saving, setSaving] = useState(false);
   const [imageError, setImageError] = useState("");
+  const [selectedImageName, setSelectedImageName] = useState("");
   const [preview, setPreview] = useState(product?.image_url || product?.primary_image || null);
   const isEdit = Boolean(product?.id);
 
@@ -66,6 +67,7 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
     const file = e.target.files?.[0];
     if (file) {
       setPreview(URL.createObjectURL(file));
+      setSelectedImageName(file.name);
       setImageError("");
     }
   };
@@ -152,15 +154,15 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
         <div className="flex items-center gap-3">
           <label htmlFor="product-image" className="grid h-20 w-20 cursor-pointer place-items-center overflow-hidden rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 transition hover:border-brand-400 hover:text-brand-500">
             {preview ? (
-              <img src={preview} alt="" className="h-full w-full object-cover" />
+              <img src={preview} alt="Product image preview" className="h-full w-full object-cover" />
             ) : (
               <ImagePlus className="h-6 w-6" aria-hidden="true" />
             )}
           </label>
           <input id="product-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={onFile} className="sr-only" required={!isEdit} aria-label="Product image" aria-invalid={Boolean(imageError)} aria-describedby={imageError ? "product-image-error" : undefined} />
-          <p className="text-xs text-slate-500">
+          <p className="min-w-0 text-xs text-slate-500">
             {isEdit ? "Leave empty to keep the current image." : "Choose a JPG, PNG, WebP or GIF image."}
-            {product?.image_url && <span className="mt-0.5 block text-slate-400">Current: {product.image_url.split("/").pop()}</span>}
+            {selectedImageName ? <span className="mt-1 block break-all font-medium text-slate-700" aria-live="polite">Selected: {selectedImageName}</span> : product?.image_url && <span className="mt-0.5 block break-all text-slate-400">Current: {product.image_url.split("/").pop()}</span>}
           </p>
         </div>
         {imageError ? <p id="product-image-error" role="alert" className="mt-1 text-xs text-rose-600">{imageError}</p> : null}
