@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ImagePlus, Save } from "lucide-react";
@@ -15,6 +15,18 @@ export default function CategoryForm({ category = null, categories = [], onSaved
   const { notify } = useNotification();
   const [saving, setSaving] = useState(false);
   const [imageError, setImageError] = useState("");
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    if (!selectedImage) {
+      setPreview(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(selectedImage);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedImage]);
   const isEdit = Boolean(category?.id);
 
   const {
@@ -87,10 +99,13 @@ export default function CategoryForm({ category = null, categories = [], onSaved
         <span className="mb-1 block text-xs font-semibold text-slate-600">Category image {!isEdit && <span className="text-rose-600">*</span>}</span>
         <div className="flex items-center gap-3">
           <label htmlFor="category-image" className="grid h-16 w-16 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 transition hover:border-brand-400">
-            {category?.image ? <img src={category.image} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5" aria-hidden="true" />}
+            {preview || category?.image ? <img src={preview || category.image} alt="Category image preview" className="h-full w-full object-cover" /> : <ImagePlus className="h-5 w-5" aria-hidden="true" />}
           </label>
-          <input id="category-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" required={!isEdit} aria-label="Category image" aria-invalid={Boolean(imageError)} aria-describedby={imageError ? "category-image-error" : undefined} onChange={() => setImageError("")} />
-          <p className="text-xs text-slate-500">Square image works best.</p>
+          <input id="category-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only" required={!isEdit} aria-label="Category image" aria-invalid={Boolean(imageError)} aria-describedby={imageError ? "category-image-error" : undefined} onChange={(e) => { setSelectedImage(e.target.files?.[0] || null); setImageError(""); }} />
+          <div className="min-w-0 text-xs text-slate-500">
+            <p>Square image works best. Click the image to choose a file.</p>
+            {selectedImage && <p className="mt-1 break-all font-medium text-slate-700" aria-live="polite">Selected: {selectedImage.name}</p>}
+          </div>
         </div>
         {imageError ? <p id="category-image-error" role="alert" className="mt-1 text-xs text-rose-600">{imageError}</p> : null}
       </div>
