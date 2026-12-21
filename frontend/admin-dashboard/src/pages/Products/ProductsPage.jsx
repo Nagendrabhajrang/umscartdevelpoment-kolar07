@@ -12,6 +12,7 @@ import TableToolbar from "../../components/tables/TableToolbar";
 import StatusPill from "../../components/tables/StatusPill";
 import ProductForm from "../../components/forms/ProductForm";
 import StockAdjustForm from "../../components/forms/StockAdjustForm";
+import VariantManager from "../../components/forms/VariantManager";
 import ErrorState from "../../components/common/ErrorState";
 import { useListPage } from "../../hooks/useListPage";
 import { useStore } from "../../context/StoreContext";
@@ -37,6 +38,7 @@ export default function ProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [stockTarget, setStockTarget] = useState(null);
+  const [variantTarget, setVariantTarget] = useState(null);
   const [stockSummary, setStockSummary] = useState(null);
   const [statusCounts, setStatusCounts] = useState({});
   const [categoryView, setCategoryView] = useState("all"); // all | active | hidden
@@ -196,6 +198,11 @@ export default function ProductsPage() {
       align: "right",
       render: (row) => (
         <div className="flex items-center justify-end gap-1">
+          <button type="button" onClick={() => setVariantTarget(row)} title="Quantity options (+)"
+            className="rounded p-1.5 text-slate-500 hover:bg-sky-50 hover:text-sky-700">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only">Quantity options for {row.name}</span>
+          </button>
           <button type="button" onClick={() => openRestock(row)} title="Adjust stock"
             className="rounded p-1.5 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700">
             <PackagePlus className="h-4 w-4" aria-hidden="true" />
@@ -538,6 +545,21 @@ export default function ProductsPage() {
             mode="add"
             onSaved={() => { setStockTarget(null); list.reload(); bumpDataVersion(); }}
             onCancel={() => setStockTarget(null)}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(variantTarget)}
+        onClose={() => setVariantTarget(null)}
+        title={variantTarget ? `Quantity options — ${variantTarget.name}` : "Quantity options"}
+        description="Add sizes like 500 g / 1 kg with their own price and stock."
+        size="lg"
+      >
+        {variantTarget && (
+          <VariantManager
+            product={variantTarget}
+            onDirty={() => { list.reload(); bumpDataVersion(); }}
           />
         )}
       </Modal>

@@ -68,6 +68,24 @@ def lock_stocks_for_update(product_ids) -> "OrderedDict[int, Stock]":
     return result
 
 
+def _lock_variants_for_update(variant_items) -> dict:
+    """Lock the quantity-option rows referenced by order lines (ascending id).
+
+    Same deterministic ordering discipline as :func:`lock_stocks_for_update`,
+    so concurrent checkouts of the same options cannot deadlock against each
+    other. Only called inside a transaction.
+    """
+    from apps.catalog.models import ProductVariant
+
+    variant_ids = sorted(
+        {item.variant_id for item in variant_items if item.variant_id is not None}
+    )
+    if not variant_ids:
+        return {}
+    variants = ProductVariant.objects.select_for_update().filter(pk__in=variant_ids)
+    return {variant.pk: variant for variant in variants}
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
@@ -314,24 +332,58 @@ def deduct_stock_for_order(order, performed_by: str = "system") -> list[Inventor
     re-validates availability while holding the locks, so two concurrent
     checkouts cannot oversell.
     """
-    items = list(order.items.select_related("product").all())
+    items = list(order.items.select_related("product", "variant").all())
     if not items:
         raise BusinessRuleError(
             message="An order with no items cannot consume stock.",
             code="empty_order",
         )
 
-    stocks = lock_stocks_for_update([item.product_id for item in items])
+    # Lines that bought a quantity option (500 g / 1 kg …) consume that
+    # option's own counter; everything else consumes the product stock row.
+    variant_items = [item for item in items if item.variant is not None]
+    base_items = [item for item in items if item.variant is None]
+
+    stocks = (
+        lock_stocks_for_update([item.product_id for item in base_items])
+        if base_items
+        else OrderedDict()
+    )
+    variants = _lock_variants_for_update(variant_items)
     logs = []
 
     # Validate everything first so a failure leaves no partial deductions.
-    for item in items:
+    for item in base_items:
         stock = stocks[item.product_id]
         if not stock.track_inventory:
             continue
         _apply_available_check(stock, item.quantity, item.product_name)
 
-    for item in items:
+    for item in variant_items:
+        variant = variants.get(item.variant_id)
+        if variant is None:
+            raise BusinessRuleError(
+                message=f"The quantity option for '{item.product_name}' is no longer available.",
+                code="variant_unavailable",
+                details={"product_id": item.product_id, "variant_id": item.variant_id},
+            )
+        if item.quantity > variant.stock:
+            raise InsufficientStockError(
+                message=(
+                    f"Only {variant.stock} unit(s) of '{item.product_name}' "
+                    f"({variant.label}) are available, but {item.quantity} "
+                    f"were requested."
+                ),
+                details={
+                    "product_id": item.product_id,
+                    "variant_id": variant.id,
+                    "variant_label": variant.label,
+                    "requested": item.quantity,
+                    "available": variant.stock,
+                },
+            )
+
+    for item in base_items:
         stock = stocks[item.product_id]
         if not stock.track_inventory:
             continue
@@ -351,11 +403,17 @@ def deduct_stock_for_order(order, performed_by: str = "system") -> list[Inventor
             )
         )
 
+    for item in variant_items:
+        variant = variants[item.variant_id]
+        variant.stock -= item.quantity
+        variant.save(update_fields=["stock", "updated_at"])
+
     for stock in stocks.values():
         _sync_product_cache(stock)
 
     logger.info(
-        "Stock deducted for order=%s items=%s", order.order_number, len(items)
+        "Stock deducted for order=%s items=%s (option lines=%s)",
+        order.order_number, len(items), len(variant_items),
     )
     return logs
 
@@ -364,13 +422,21 @@ def deduct_stock_for_order(order, performed_by: str = "system") -> list[Inventor
 def restore_stock_for_order(order, *, movement_type: str = StockMovementType.RETURN,
                             reason: str = "", performed_by: str = "system") -> list[InventoryLog]:
     """Return the stock of every item of ``order`` (cancellation / return)."""
-    items = list(order.items.select_related("product").all())
+    items = list(order.items.select_related("product", "variant").all())
     if not items:
         return []
 
-    stocks = lock_stocks_for_update([item.product_id for item in items])
+    variant_items = [item for item in items if item.variant is not None]
+    base_items = [item for item in items if item.variant is None]
+
+    stocks = (
+        lock_stocks_for_update([item.product_id for item in base_items])
+        if base_items
+        else OrderedDict()
+    )
+    variants = _lock_variants_for_update(variant_items)
     logs = []
-    for item in items:
+    for item in base_items:
         stock = stocks[item.product_id]
         before = stock.quantity
         stock.quantity += item.quantity
@@ -387,10 +453,21 @@ def restore_stock_for_order(order, *, movement_type: str = StockMovementType.RET
                 performed_by=performed_by,
             )
         )
+    for item in variant_items:
+        variant = variants.get(item.variant_id)
+        if variant is None:
+            # The option was deleted after purchase; its units are gone with
+            # it, so only the product-level row can be credited.
+            continue
+        variant.stock += item.quantity
+        variant.save(update_fields=["stock", "updated_at"])
     for stock in stocks.values():
         _sync_product_cache(stock)
 
-    logger.info("Stock restored for order=%s items=%s", order.order_number, len(items))
+    logger.info(
+        "Stock restored for order=%s items=%s (option lines=%s)",
+        order.order_number, len(items), len(variant_items),
+    )
     return logs
 
 

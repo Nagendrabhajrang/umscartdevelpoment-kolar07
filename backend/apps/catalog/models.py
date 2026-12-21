@@ -244,13 +244,30 @@ class Product(BaseModel, SoftDeleteModel):
     def discount_amount(self) -> Decimal:
         return max(Decimal("0.00"), self.mrp - self.selling_price)
 
+    def _variant_list(self) -> list:
+        """All quantity options, using the prefetch cache when available."""
+        return list(self.variants.all())
+
+    @property
+    def has_variants(self) -> bool:
+        """True when the product sells quantity options (500 g / 1 kg …)."""
+        return bool(self._variant_list())
+
     @property
     def in_stock(self) -> bool:
+        # Quantity options (500 g / 1 kg …) own their stock: when a product
+        # has them, availability is driven by the options, not the base row.
+        variants = self._variant_list()
+        if variants:
+            return any(v.stock > 0 for v in variants)
         stock = getattr(self, "stock", None)
         return bool(stock and stock.quantity_available > 0)
 
     @property
     def available_quantity(self) -> int:
+        variants = self._variant_list()
+        if variants:
+            return sum(v.stock for v in variants)
         stock = getattr(self, "stock", None)
         return stock.quantity_available if stock else 0
 
@@ -293,3 +310,83 @@ class ProductImage(BaseModel):
 
     def __str__(self) -> str:
         return f"Image {self.pk} for product {self.product_id}"
+
+
+class ProductVariant(BaseModel):
+    """A quantity/size option of a product, e.g. "500 g" vs "1 kg".
+
+    Each option carries its own MRP, selling price and stock counter. The
+    storefront shows the options on the product page; picking one swaps the
+    displayed price, and the cart snapshots that option's prices like any
+    other price. A product without variants behaves exactly as before.
+    """
+
+    product = models.ForeignKey(
+        Product, on_delete=models.CASCADE, related_name="variants"
+    )
+    label = models.CharField(
+        max_length=60,
+        help_text='Quantity shown to the customer, e.g. "1 kg" or "500 ml".',
+    )
+    mrp = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+        help_text="Old/maximum retail price (strike-through).",
+    )
+    selling_price = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    stock = models.PositiveIntegerField(
+        default=0,
+        help_text="Units of this option that can be sold.",
+    )
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta(BaseModel.Meta):
+        db_table = "catalog_product_variant"
+        verbose_name = "Product variant"
+        verbose_name_plural = "Product variants"
+        ordering = ("display_order", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "label"], name="unique_variant_label_per_product"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(selling_price__gte=0),
+                name="variant_price_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(mrp__gte=models.F("selling_price")),
+                name="variant_selling_price_not_above_mrp",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["product", "display_order"], name="idx_variant_product_order"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product.name} · {self.label}"
+
+    @property
+    def in_stock(self) -> bool:
+        return self.stock > 0
+
+    @property
+    def discount_percent(self) -> Decimal:
+        return percent_discount(self.mrp, self.selling_price)
+
+    @property
+    def discount_amount(self) -> Decimal:
+        return max(Decimal("0.00"), self.mrp - self.selling_price)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.mrp is not None and self.selling_price is not None:
+            if self.selling_price > self.mrp:
+                raise ValidationError(
+                    {"selling_price": "Selling price cannot be greater than MRP."}
+                )

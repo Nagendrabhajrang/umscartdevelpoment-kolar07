@@ -6,7 +6,7 @@ from django.db.models import Count, F, FloatField, Prefetch, Q, QuerySet
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from apps.catalog.models import Category, Product, ProductImage
+from apps.catalog.models import Category, Product, ProductImage, ProductVariant
 from common.selectors import id_or_uid_q
 
 PRODUCT_SEARCH_FIELDS = ("name", "brand", "sku", "barcode", "short_description")
@@ -92,7 +92,11 @@ def product_base_queryset() -> QuerySet[Product]:
     return (
         Product.objects.select_related("category", "category__parent", "stock")
         .prefetch_related(
-            Prefetch("images", queryset=ProductImage.objects.order_by("display_order", "id"))
+            Prefetch("images", queryset=ProductImage.objects.order_by("display_order", "id")),
+            Prefetch(
+                "variants",
+                queryset=ProductVariant.objects.order_by("display_order", "id"),
+            ),
         )
     )
 

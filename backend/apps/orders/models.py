@@ -322,6 +322,17 @@ class OrderItem(BaseModel):
     product = models.ForeignKey(
         "catalog.Product", on_delete=models.PROTECT, related_name="order_items"
     )
+    variant = models.ForeignKey(
+        "catalog.ProductVariant",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+        help_text=(
+            "Quantity option that was purchased (nullable so history survives "
+            "the option's deletion; the label is snapshotted regardless)."
+        ),
+    )
     product_name = models.CharField(max_length=200)
     product_sku = models.CharField(max_length=64)
     unit_label = models.CharField(max_length=60, blank=True, default="")
@@ -349,7 +360,8 @@ class OrderItem(BaseModel):
                 condition=models.Q(line_total__gte=0), name="order_item_total_non_negative"
             ),
             models.UniqueConstraint(
-                fields=["order", "product"], name="unique_product_per_order"
+                fields=["order", "product", "variant"],
+                name="unique_product_per_order_variant",
             ),
         ]
         indexes = [

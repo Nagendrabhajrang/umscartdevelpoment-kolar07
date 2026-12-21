@@ -11,28 +11,27 @@ class CartItemSerializer(serializers.ModelSerializer):
     product_slug = serializers.CharField(source="product.slug", read_only=True)
     product_sku = serializers.CharField(source="product.sku", read_only=True)
     product_image = serializers.SerializerMethodField()
-    unit_label = serializers.CharField(source="product.unit_label", read_only=True)
+    unit_label = serializers.SerializerMethodField()
     line_total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     line_mrp_total = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     line_savings = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     available_quantity = serializers.SerializerMethodField()
     is_available = serializers.SerializerMethodField()
     price_changed = serializers.BooleanField(read_only=True)
-    current_price = serializers.DecimalField(
-        source="product.selling_price", max_digits=12, decimal_places=2, read_only=True
-    )
+    current_price = serializers.SerializerMethodField()
 
     class Meta:
         model = CartItem
         fields = (
             "id", "uid", "cart", "product", "product_name", "product_slug",
-            "product_sku", "product_image", "unit_label", "quantity", "unit_price",
-            "unit_mrp", "current_price", "line_total", "line_mrp_total",
-            "line_savings", "available_quantity", "is_available", "price_changed",
-            "product_name_snapshot", "notes", "added_at", "updated_at",
+            "product_sku", "product_image", "variant", "variant_label", "unit_label",
+            "quantity", "unit_price", "unit_mrp", "current_price", "line_total",
+            "line_mrp_total", "line_savings", "available_quantity", "is_available",
+            "price_changed", "product_name_snapshot", "notes", "added_at", "updated_at",
         )
         read_only_fields = (
-            "id", "uid", "unit_price", "unit_mrp", "added_at", "updated_at",
+            "id", "uid", "variant", "variant_label", "unit_price", "unit_mrp",
+            "added_at", "updated_at",
         )
 
     def get_product_image(self, obj) -> str | None:
@@ -45,13 +44,35 @@ class CartItemSerializer(serializers.ModelSerializer):
             return None
         return url  # relative: /media is proxied by the frontend
 
+    def get_unit_label(self, obj) -> str:
+        """The chosen option's label, falling back to the product's own unit."""
+        variant = obj.variant
+        if variant is not None:
+            return variant.label
+        if obj.variant_label:
+            # The option was deleted after the line was added; keep the label
+            # the shopper bought under.
+            return obj.variant_label
+        return obj.product.unit_label
+
+    def get_current_price(self, obj) -> str:
+        # String, like every other money field in this payload (DecimalField
+        # would do the same; SerializerMethodField would not).
+        return f"{obj.current_unit_price:.2f}"
+
     def get_available_quantity(self, obj) -> int:
+        variant = obj.variant
+        if variant is not None:
+            return variant.stock
         stock = getattr(obj.product, "stock", None)
         if stock is None:
             return 0
         return stock.quantity_available
 
     def get_is_available(self, obj) -> bool:
+        variant = obj.variant
+        if variant is not None:
+            return variant.stock >= obj.quantity
         stock = getattr(obj.product, "stock", None)
         if stock is None:
             return False
@@ -84,6 +105,10 @@ class CartSerializer(serializers.ModelSerializer):
 class AddToCartSerializer(serializers.Serializer):
     product = serializers.IntegerField(min_value=1)
     quantity = serializers.IntegerField(min_value=1, max_value=999, default=1)
+    variant = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, default=None,
+        help_text="Quantity option id (500 g / 1 kg …) the shopper picked.",
+    )
     notes = serializers.CharField(required=False, allow_blank=True, max_length=255, default="")
 
 

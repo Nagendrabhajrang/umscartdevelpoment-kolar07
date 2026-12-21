@@ -125,6 +125,21 @@ class CartItem(BaseModel):
     product = models.ForeignKey(
         "catalog.Product", on_delete=models.CASCADE, related_name="cart_items"
     )
+    variant = models.ForeignKey(
+        "catalog.ProductVariant",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cart_items",
+        help_text=(
+            "Quantity option chosen by the shopper (nullable so legacy lines "
+            "and lines whose option was deleted keep working)."
+        ),
+    )
+    variant_label = models.CharField(
+        max_length=60, blank=True, default="",
+        help_text="Snapshot of the option label at add time.",
+    )
     quantity = models.PositiveIntegerField(default=1)
     unit_price = models.DecimalField(
         max_digits=12, decimal_places=2,
@@ -144,8 +159,10 @@ class CartItem(BaseModel):
         verbose_name_plural = "Cart items"
         ordering = ("added_at",)
         constraints = [
+            # One line per (product, option): the same product in two sizes is
+            # two lines, each with its own price snapshot.
             models.UniqueConstraint(
-                fields=["cart", "product"], name="unique_cart_product"
+                fields=["cart", "product", "variant"], name="unique_cart_product_variant"
             ),
             models.CheckConstraint(
                 condition=models.Q(quantity__gt=0), name="cart_item_quantity_positive"
@@ -177,15 +194,30 @@ class CartItem(BaseModel):
         return max(ZERO, round_money(self.line_mrp_total - self.line_total))
 
     @property
+    def current_unit_price(self) -> Decimal:
+        """The price this line would adopt on a refresh (option-aware)."""
+        if self.variant_id:
+            variant = self.variant
+            if variant is not None:
+                return variant.selling_price
+        return self.product.selling_price
+
+    @property
     def price_changed(self) -> bool:
-        return self.product.selling_price != self.unit_price
+        return self.current_unit_price != self.unit_price
 
     def refresh_price(self, save: bool = True) -> "CartItem":
-        """Adopt the product's current price and MRP."""
-        self.unit_price = self.product.selling_price
-        self.unit_mrp = self.product.mrp
+        """Adopt the current price and MRP (of the chosen option, if any)."""
+        variant = self.variant if self.variant_id else None
+        if variant is not None:
+            self.unit_price = variant.selling_price
+            self.unit_mrp = variant.mrp
+            self.variant_label = variant.label
+        else:
+            self.unit_price = self.product.selling_price
+            self.unit_mrp = self.product.mrp
         self.product_name_snapshot = self.product.name
         if save:
-            self.save(update_fields=["unit_price", "unit_mrp", "product_name_snapshot",
-                                     "updated_at"])
+            self.save(update_fields=["unit_price", "unit_mrp", "variant_label",
+                                     "product_name_snapshot", "updated_at"])
         return self

@@ -34,6 +34,13 @@ export const catalogService = {
   setProductStatus: (id, status) => post(`/catalog/products/${id}/status/`, { status }),
   getProductImages: (productId) => get(`/catalog/products/${productId}/images/`),
 
+  /* ---------------- Product quantity options (500 g / 1 kg …) ---------------- */
+  getVariants: (productId) =>
+    getPaginated("/catalog/product-variants/", { product: productId, page_size: 100 }),
+  createVariant: (payload) => post("/catalog/product-variants/", payload),
+  updateVariant: (id, payload) => patch(`/catalog/product-variants/${id}/`, payload),
+  deleteVariant: (id) => del(`/catalog/product-variants/${id}/`),
+
   /* ---------------- Product images ---------------- */
   listImages: (params) => getPaginated("/catalog/product-images/", params),
   createImage: (payload) => postMultipart("/catalog/product-images/", payload),

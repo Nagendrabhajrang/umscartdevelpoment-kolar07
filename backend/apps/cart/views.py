@@ -143,12 +143,21 @@ class CartItemCollectionView(APIView):
         serializer.is_valid(raise_exception=True)
 
         product = get_product_or_404(serializer.validated_data["product"])
+        variant = None
+        variant_id = serializer.validated_data.get("variant")
+        if variant_id:
+            # The option must belong to this product - a mismatched id would
+            # otherwise price the line with another product's option.
+            from apps.catalog.services import get_variant_or_404
+
+            variant = get_variant_or_404(product, variant_id)
         if kind == "customer":
             item = services.add_to_cart(
                 owner,
                 product,
                 quantity=serializer.validated_data["quantity"],
                 notes=serializer.validated_data.get("notes", ""),
+                variant=variant,
             )
         else:
             # A guest basket has no Customer row; the line is added to the cart
@@ -159,6 +168,7 @@ class CartItemCollectionView(APIView):
                 product,
                 quantity=serializer.validated_data["quantity"],
                 notes=serializer.validated_data.get("notes", ""),
+                variant=variant,
             )
         cart.refresh_from_db()
         return Response(

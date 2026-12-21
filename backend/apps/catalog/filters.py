@@ -54,6 +54,15 @@ class ProductFilter(django_filters.FilterSet):
         return queryset.filter(category_id__in=get_descendant_ids(category))
 
     def filter_in_stock(self, queryset, name, value):
+        # Products with quantity options take their availability from the
+        # options; products without them use the base stock row (mirrors
+        # Product.in_stock).
         if value:
-            return queryset.filter(stock__quantity__gt=0)
-        return queryset.filter(Q(stock__isnull=True) | Q(stock__quantity__lte=0))
+            return queryset.filter(
+                Q(stock__quantity__gt=0) | Q(variants__stock__gt=0)
+            ).distinct()
+        return (
+            queryset.filter(Q(stock__isnull=True) | Q(stock__quantity__lte=0))
+            .exclude(variants__stock__gt=0)
+            .distinct()
+        )

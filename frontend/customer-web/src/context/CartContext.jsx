@@ -114,7 +114,7 @@ export function CartProvider({ children }) {
 
 
   const add = useCallback(
-    async (product, quantity = 1) => {
+    async (product, quantity = 1, variant = null) => {
       /*
        * Round 23 (this reverses round 21): clicking Add always adds. Signed out
        * the line goes into the browser's guest basket, which is merged into the
@@ -126,7 +126,7 @@ export function CartProvider({ children }) {
        */
       setBusyProduct(product);
       try {
-        await cartService.addItem(product, quantity);
+        await cartService.addItem(product, quantity, "", variant);
         await refresh();
         bumpDataVersion();
         notify.success("Added to cart");
@@ -138,7 +138,7 @@ export function CartProvider({ children }) {
          */
         if (e?.requiresSignIn || e?.status === 401) {
           try {
-            await cartService.addItem(product, quantity);
+            await cartService.addItem(product, quantity, "", variant);
             await refresh();
             bumpDataVersion();
             notify.success("Added to cart");
@@ -217,12 +217,21 @@ export function CartProvider({ children }) {
     bumpDataVersion();
   }, [refresh, bumpDataVersion]);
 
-  /** How many of this product are already in the cart — powers the red chip. */
+  /**
+   * How many of this product are already in the cart — powers the red chip.
+   * Pass a variant id to count only that quantity option's line; without it,
+   * any line of the product counts.
+   */
   const quantityFor = useCallback(
-    (productId) => {
-      const item = cart?.items?.find(
-        (i) => String(i.product) === String(productId) || String(i.product_id) === String(productId),
-      );
+    (productId, variantId = null) => {
+      const item = cart?.items?.find((i) => {
+        const sameProduct =
+          String(i.product) === String(productId) ||
+          String(i.product_id) === String(productId);
+        if (!sameProduct) return false;
+        if (variantId == null) return true;
+        return String(i.variant ?? "") === String(variantId);
+      });
       return item ? item.quantity : 0;
     },
     [cart],

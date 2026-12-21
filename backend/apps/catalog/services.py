@@ -273,6 +273,20 @@ def get_product_or_404(identifier) -> Product:
     return product
 
 
+def get_variant_or_404(product: Product, variant_id) -> "ProductVariant":
+    """Resolve a quantity option, ensuring it belongs to ``product``."""
+    from apps.catalog.models import ProductVariant
+
+    variant = ProductVariant.objects.filter(product=product, pk=variant_id).first()
+    if variant is None:
+        raise ResourceNotFoundError(
+            message="That quantity option was not found for this product.",
+            code="variant_not_found",
+            details={"product_id": product.id, "variant_id": variant_id},
+        )
+    return variant
+
+
 # ---------------------------------------------------------------------------
 # Product images
 # ---------------------------------------------------------------------------

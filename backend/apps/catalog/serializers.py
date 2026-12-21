@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from apps.catalog.models import Category, Product, ProductImage, UnitType
+from apps.catalog.models import Category, Product, ProductImage, ProductVariant, UnitType
 from common.validators import validate_image_file
 
 
@@ -155,6 +155,70 @@ class ProductImageSerializer(serializers.ModelSerializer):
         return value
 
 
+class ProductVariantSerializer(serializers.ModelSerializer):
+    """A product quantity option as shown on the product page."""
+
+    in_stock = serializers.BooleanField(read_only=True)
+    discount_percent = serializers.DecimalField(
+        max_digits=5, decimal_places=2, read_only=True
+    )
+
+    class Meta:
+        model = ProductVariant
+        fields = (
+            "id", "uid", "product", "label", "mrp", "selling_price", "stock",
+            "in_stock", "discount_percent", "display_order",
+            "created_at", "updated_at",
+        )
+        read_only_fields = fields
+
+
+class ProductVariantWriteSerializer(serializers.ModelSerializer):
+    """Create / update a quantity option from the admin console."""
+
+    class Meta:
+        model = ProductVariant
+        fields = (
+            "product", "label", "mrp", "selling_price", "stock", "display_order",
+        )
+
+    def validate_label(self, value):
+        value = (value or "").strip()
+        if not value:
+            raise serializers.ValidationError("Quantity label is required.")
+        if len(value) > 60:
+            raise serializers.ValidationError("Label must be 60 characters or fewer.")
+        return value
+
+    def validate(self, attrs):
+        mrp = attrs.get("mrp", getattr(self.instance, "mrp", None))
+        selling_price = attrs.get(
+            "selling_price", getattr(self.instance, "selling_price", None)
+        )
+        if mrp is not None and selling_price is not None and selling_price > mrp:
+            raise serializers.ValidationError(
+                {"selling_price": "Selling price cannot be greater than MRP."}
+            )
+
+        product = attrs.get("product", getattr(self.instance, "product", None))
+        label = attrs.get("label", getattr(self.instance, "label", None))
+        if product is not None and label:
+            duplicates = ProductVariant.objects.filter(
+                product=product, label__iexact=label.strip()
+            )
+            if self.instance:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                from common.exceptions import ConflictError
+
+                raise ConflictError(
+                    message=f"A '{label}' option already exists for this product.",
+                    code="duplicate_variant_label",
+                    details={"label": label},
+                )
+        return attrs
+
+
 class ProductListSerializer(serializers.ModelSerializer):
     """Compact representation used on listing endpoints."""
 
@@ -170,6 +234,7 @@ class ProductListSerializer(serializers.ModelSerializer):
     available_quantity = serializers.IntegerField(read_only=True)
     in_stock = serializers.BooleanField(read_only=True)
     primary_image = serializers.SerializerMethodField()
+    has_variants = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Product
@@ -178,7 +243,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             "parent_category", "unit_type", "unit_value", "unit_label", "mrp",
             "selling_price", "discount_percent", "image_url", "primary_image",
             "is_vegetarian", "status", "is_featured", "available_quantity",
-            "in_stock", "created_at", "updated_at",
+            "in_stock", "has_variants", "created_at", "updated_at",
         )
         read_only_fields = fields
 
@@ -211,6 +276,7 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 class ProductDetailSerializer(ProductListSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
+    variants = ProductVariantSerializer(many=True, read_only=True)
     category_detail = CategoryChildSerializer(source="category", read_only=True)
     discount_amount = serializers.DecimalField(
         max_digits=12, decimal_places=2, read_only=True
@@ -222,7 +288,7 @@ class ProductDetailSerializer(ProductListSerializer):
         fields = ProductListSerializer.Meta.fields + (
             "description", "short_description", "barcode", "tax_percent",
             "max_order_quantity", "discount_amount", "images", "category_detail",
-            "display_order",
+            "display_order", "variants",
         )
         read_only_fields = fields
 

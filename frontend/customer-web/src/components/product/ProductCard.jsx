@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
 import { formatMoney } from "../../utils/format";
 
@@ -12,6 +12,7 @@ import { formatMoney } from "../../utils/format";
  */
 export default function ProductCard({ product, compact = false }) {
   const { add, busyProduct } = useCart();
+  const navigate = useNavigate();
 
   const busy = busyProduct === product.id;
   const outOfStock = product.in_stock === false;
@@ -90,6 +91,18 @@ export default function ProductCard({ product, compact = false }) {
               className="h-9 w-full rounded-xl bg-slate-100 text-xs font-bold text-slate-400"
             >
               Out of stock
+            </button>
+          ) : product.has_variants ? (
+            /* Products with quantity options (500 g / 1 kg …) must not be
+               quick-added at the base price - send the shopper to the size
+               picker on the product page instead. */
+            <button
+              type="button"
+              onClick={() => navigate(`/product/${product.id}`)}
+              aria-label={`Choose a size for ${product.name}`}
+              className="h-9 w-full rounded-xl bg-brand-600 text-xs font-bold text-white transition hover:bg-brand-700"
+            >
+              Select size
             </button>
           ) : (
             <button

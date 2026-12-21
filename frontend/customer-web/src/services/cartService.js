@@ -6,8 +6,15 @@ export const cartService = {
   getCart: () => get("/cart/"),
   clearCart: () => del("/cart/"),
 
-  addItem: (product, quantity = 1, notes = "") =>
-    post("/cart/items/", { product, quantity, notes: notes || undefined }),
+  addItem: (product, quantity = 1, notes = "", variant = null) =>
+    post("/cart/items/", {
+      product,
+      quantity,
+      // Quantity option (500 g / 1 kg …) the customer picked on the product
+      // page; the server prices the line from it.
+      variant: variant ?? undefined,
+      notes: notes || undefined,
+    }),
 
   updateItem: (itemId, payload) => patch(`/cart/items/${itemId}/`, payload),
   setQuantity: (itemId, quantity) =>

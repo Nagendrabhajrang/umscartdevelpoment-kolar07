@@ -127,18 +127,41 @@ def _validate_quantity_cap(product, quantity: int) -> None:
         )
 
 
-def _validate_product_purchasable(product, quantity: int) -> None:
+def _validate_product_purchasable(product, quantity: int, variant=None) -> None:
     """Full validation: sellable -> in stock -> within the per-order cap.
 
     Stock is checked before the quantity cap so the customer gets the more
-    actionable message ("only 3 left") instead of a policy limit.
+    actionable message ("only 3 left") instead of a policy limit. When the
+    line carries a quantity option, the option's own stock is what counts.
     """
     _validate_product_sellable(product)
-    _validate_stock(product, quantity)
+    _validate_stock(product, quantity, variant=variant)
     _validate_quantity_cap(product, quantity)
 
 
-def _validate_stock(product, quantity: int) -> None:
+def _validate_stock(product, quantity: int, variant=None) -> None:
+    from common.exceptions import InsufficientStockError
+
+    if variant is not None:
+        # Quantity options carry their own counter; the product-level stock
+        # row does not apply to lines that chose an option.
+        if quantity > variant.stock:
+            raise InsufficientStockError(
+                message=(
+                    f"Only {variant.stock} unit(s) of '{product.name}' "
+                    f"({variant.label}) are currently in stock."
+                ),
+                code="insufficient_stock",
+                details={
+                    "product_id": product.id,
+                    "variant_id": variant.id,
+                    "variant_label": variant.label,
+                    "requested": quantity,
+                    "available": variant.stock,
+                },
+            )
+        return
+
     from apps.inventory.models import Stock
 
     stock = Stock.objects.filter(product_id=product.id).first()
@@ -147,8 +170,6 @@ def _validate_stock(product, quantity: int) -> None:
     if quantity > stock.quantity_available:
         # InsufficientStockError -> HTTP 409 with code "insufficient_stock";
         # it is the canonical "not enough units" signal across the code base.
-        from common.exceptions import InsufficientStockError
-
         raise InsufficientStockError(
             message=(
                 f"Only {stock.quantity_available} unit(s) of '{product.name}' are "
@@ -164,61 +185,71 @@ def _validate_stock(product, quantity: int) -> None:
 
 
 @transaction.atomic
-def add_to_cart(customer, product, quantity: int = 1, notes: str = "") -> CartItem:
-    """Add ``quantity`` units of ``product`` to the customer's active cart."""
+def add_to_cart(customer, product, quantity: int = 1, notes: str = "",
+                variant=None) -> CartItem:
+    """Add ``quantity`` units of ``product`` to the customer's active cart.
+
+    ``variant`` is the chosen quantity option (500 g / 1 kg …); when given,
+    its prices are snapshotted and its stock is what gets validated.
+    """
     if quantity < 1:
         raise BusinessRuleError(
             message="Quantity must be at least 1.", code="invalid_quantity"
         )
 
     cart = get_or_create_active_cart(customer)
-    _validate_product_purchasable(product, quantity)
+    _validate_product_purchasable(product, quantity, variant=variant)
 
     existing = (
         CartItem.objects.select_for_update()
-        .filter(cart=cart, product=product)
+        .filter(cart=cart, product=product, variant=variant)
         .first()
     )
     target_quantity = (existing.quantity if existing else 0) + quantity
-    _validate_product_purchasable(product, target_quantity)
-    _validate_stock(product, target_quantity)
+    _validate_product_purchasable(product, target_quantity, variant=variant)
 
     if existing:
         existing.quantity = target_quantity
         if notes:
             existing.notes = notes
-        # Adopt the latest price when the customer re-adds the same product.
+        # Adopt the latest price when the customer re-adds the same line.
         existing.refresh_price(save=False)
         existing.save(
             update_fields=[
-                "quantity", "unit_price", "unit_mrp", "product_name_snapshot",
-                "notes", "updated_at",
+                "quantity", "unit_price", "unit_mrp", "variant_label",
+                "product_name_snapshot", "notes", "updated_at",
             ]
         )
         cart.save(update_fields=["updated_at"])
         logger.info(
-            "Cart item quantity updated cart=%s product=%s qty=%s",
-            cart.id, product.id, target_quantity,
+            "Cart item quantity updated cart=%s product=%s variant=%s qty=%s",
+            cart.id, product.id, getattr(variant, "id", None), target_quantity,
         )
         return existing
 
     item = CartItem.objects.create(
         cart=cart,
         product=product,
+        variant=variant,
+        variant_label=variant.label if variant is not None else "",
         quantity=quantity,
-        unit_price=product.selling_price,
-        unit_mrp=product.mrp,
+        unit_price=variant.selling_price if variant is not None else product.selling_price,
+        unit_mrp=variant.mrp if variant is not None else product.mrp,
         product_name_snapshot=product.name,
         notes=notes or "",
     )
     cart.save(update_fields=["updated_at"])
     _invalidate_coupon_if_needed(cart)
-    logger.info("Cart item added cart=%s product=%s qty=%s", cart.id, product.id, quantity)
+    logger.info(
+        "Cart item added cart=%s product=%s variant=%s qty=%s",
+        cart.id, product.id, getattr(variant, "id", None), quantity,
+    )
     return item
 
 
 @transaction.atomic
-def add_item_to_cart(cart: Cart, product, quantity: int = 1, notes: str = "") -> CartItem:
+def add_item_to_cart(cart: Cart, product, quantity: int = 1, notes: str = "",
+                     variant=None) -> CartItem:
     """Add a product to a *specific* cart (guest baskets have no Customer).
 
     Same validation and price snapshotting as :func:`add_to_cart`; only the
@@ -229,14 +260,15 @@ def add_item_to_cart(cart: Cart, product, quantity: int = 1, notes: str = "") ->
         raise BusinessRuleError(
             message="Quantity must be at least 1.", code="invalid_quantity"
         )
-    _validate_product_purchasable(product, quantity)
+    _validate_product_purchasable(product, quantity, variant=variant)
 
     existing = (
-        CartItem.objects.select_for_update().filter(cart=cart, product=product).first()
+        CartItem.objects.select_for_update()
+        .filter(cart=cart, product=product, variant=variant)
+        .first()
     )
     target_quantity = (existing.quantity if existing else 0) + quantity
-    _validate_product_purchasable(product, target_quantity)
-    _validate_stock(product, target_quantity)
+    _validate_product_purchasable(product, target_quantity, variant=variant)
 
     if existing:
         existing.quantity = target_quantity
@@ -245,8 +277,8 @@ def add_item_to_cart(cart: Cart, product, quantity: int = 1, notes: str = "") ->
         existing.refresh_price(save=False)
         existing.save(
             update_fields=[
-                "quantity", "unit_price", "unit_mrp", "product_name_snapshot",
-                "notes", "updated_at",
+                "quantity", "unit_price", "unit_mrp", "variant_label",
+                "product_name_snapshot", "notes", "updated_at",
             ]
         )
         cart.save(update_fields=["updated_at"])
@@ -255,15 +287,20 @@ def add_item_to_cart(cart: Cart, product, quantity: int = 1, notes: str = "") ->
     item = CartItem.objects.create(
         cart=cart,
         product=product,
+        variant=variant,
+        variant_label=variant.label if variant is not None else "",
         quantity=quantity,
-        unit_price=product.selling_price,
-        unit_mrp=product.mrp,
+        unit_price=variant.selling_price if variant is not None else product.selling_price,
+        unit_mrp=variant.mrp if variant is not None else product.mrp,
         product_name_snapshot=product.name,
         notes=notes or "",
     )
     cart.save(update_fields=["updated_at"])
     _invalidate_coupon_if_needed(cart)
-    logger.info("Cart item added (cart-level) cart=%s product=%s qty=%s", cart.id, product.id, quantity)
+    logger.info(
+        "Cart item added (cart-level) cart=%s product=%s variant=%s qty=%s",
+        cart.id, product.id, getattr(variant, "id", None), quantity,
+    )
     return item
 
 
@@ -287,8 +324,7 @@ def update_cart_item(item: CartItem, quantity: int, notes: str | None = None) ->
             message="This cart is no longer active.", code="cart_not_active"
         )
 
-    _validate_product_purchasable(item.product, quantity)
-    _validate_stock(item.product, quantity)
+    _validate_product_purchasable(item.product, quantity, variant=item.variant)
 
     item.quantity = min(quantity, MAX_ITEM_QUANTITY)
     if notes is not None:
@@ -457,10 +493,10 @@ def merge_guest_cart_into(guest_key: str, customer) -> tuple[Cart, int]:
         return target, 0
 
     moved = 0
-    for item in source.items.select_related("product"):
+    for item in source.items.select_related("product", "variant"):
         existing = (
             CartItem.objects.select_for_update()
-            .filter(cart=target, product=item.product)
+            .filter(cart=target, product=item.product, variant=item.variant)
             .first()
         )
         if existing:
@@ -495,9 +531,9 @@ def merge_carts(source_cart: Cart, target_cart: Cart) -> Cart:
             message="The target cart is not active.", code="cart_not_active"
         )
 
-    for item in source_cart.items.select_related("product"):
+    for item in source_cart.items.select_related("product", "variant"):
         existing = CartItem.objects.filter(
-            cart=target_cart, product=item.product
+            cart=target_cart, product=item.product, variant=item.variant
         ).first()
         if existing:
             existing.quantity = min(
@@ -600,7 +636,9 @@ def build_cart_summary(cart: Cart, delivery_address=None) -> dict:
     from common.utils import round_money
 
     settings_obj = StoreSettings.load()
-    items = list(cart.items.select_related("product", "product__category"))
+    items = list(
+        cart.items.select_related("product", "product__category", "variant")
+    )
     subtotal = round_money(sum((item.line_total for item in items), Decimal("0.00")))
     mrp_total = round_money(sum((item.line_mrp_total for item in items), Decimal("0.00")))
 
@@ -750,7 +788,22 @@ def _collect_issues(cart, items, subtotal, settings_obj, holiday=None) -> list[d
                     "product_id": item.product_id,
                 }
             )
-        elif stock is not None and stock.track_inventory and item.quantity > stock.quantity_available:
+        elif item.variant is not None and item.quantity > item.variant.stock:
+            issues.append(
+                {
+                    "code": "insufficient_stock",
+                    "message": (
+                        f"Only {item.variant.stock} unit(s) of "
+                        f"'{item.product.name}' ({item.variant.label}) remain "
+                        f"in stock."
+                    ),
+                    "product_id": item.product_id,
+                    "variant_id": item.variant_id,
+                    "requested": item.quantity,
+                    "available": item.variant.stock,
+                }
+            )
+        elif item.variant is None and stock is not None and stock.track_inventory and item.quantity > stock.quantity_available:
             issues.append(
                 {
                     "code": "insufficient_stock",

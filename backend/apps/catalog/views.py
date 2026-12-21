@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from apps.catalog import selectors, services
 from apps.catalog.filters import CategoryFilter, ProductFilter
+from apps.catalog.models import ProductVariant
 from apps.catalog.serializers import (
     CategorySerializer,
     CategoryWriteSerializer,
@@ -19,6 +20,8 @@ from apps.catalog.serializers import (
     ProductImageSerializer,
     ProductListSerializer,
     ProductStatusSerializer,
+    ProductVariantSerializer,
+    ProductVariantWriteSerializer,
     ProductWriteSerializer,
 )
 from common.views import BaseModelViewSet
@@ -295,6 +298,54 @@ class ProductViewSet(BaseModelViewSet):
             )
         services.delete_product_image(gallery_image)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Product quantity options (standalone CRUD)
+# ---------------------------------------------------------------------------
+class ProductVariantViewSet(BaseModelViewSet):
+    """CRUD for a product's quantity options (500 g / 1 kg / 1 L …).
+
+    Admin console flow: the "+" button on a product row lists the options
+    (``GET ?product=<id>``) and adds/edits one (POST / PATCH / DELETE).
+    """
+
+    filterset_fields = ("product",)
+    ordering = ("display_order", "id")
+
+    def get_queryset(self):
+        queryset = ProductVariant.objects.select_related("product").order_by(
+            "display_order", "id"
+        )
+        product = self.request.query_params.get("product")
+        if product:
+            queryset = queryset.filter(product_id=product)
+        return queryset
+
+    def get_serializer_class(self):
+        if self.action in {"create", "update", "partial_update"}:
+            return ProductVariantWriteSerializer
+        return ProductVariantSerializer
+
+    def _respond(self, variant, status_code=status.HTTP_200_OK):
+        return Response(
+            ProductVariantSerializer(variant, context={"request": self.request}).data,
+            status=status_code,
+        )
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        variant = serializer.save()
+        return self._respond(variant, status_code=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        variant = self.get_object()
+        serializer = self.get_serializer(variant, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return self._respond(variant)
 
 
 # ---------------------------------------------------------------------------

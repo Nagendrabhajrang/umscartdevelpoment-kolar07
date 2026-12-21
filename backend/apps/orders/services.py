@@ -144,7 +144,9 @@ def checkout(*, customer, address, payment_method: str,
         cart.coupon_code = str(coupon_code).strip().upper()
 
     items = list(
-        cart.items.select_related("product", "product__category", "product__stock")
+        cart.items.select_related(
+            "product", "product__category", "product__stock", "variant"
+        )
     )
     if not items:
         raise EmptyResourceError(
@@ -205,6 +207,21 @@ def checkout(*, customer, address, payment_method: str,
                     "reason": "Product is no longer available.",
                 }
             )
+            continue
+        if item.variant is not None:
+            # Lines that chose a quantity option are validated against that
+            # option's own stock, not the product-level row.
+            if item.quantity > item.variant.stock:
+                unavailable.append(
+                    {
+                        "product_id": item.product_id,
+                        "product_name": item.product.name,
+                        "variant_label": item.variant.label,
+                        "reason": "Insufficient stock.",
+                        "requested": item.quantity,
+                        "available": item.variant.stock,
+                    }
+                )
             continue
         if stock.track_inventory and item.quantity > stock.quantity_available:
             unavailable.append(
@@ -279,9 +296,13 @@ def checkout(*, customer, address, payment_method: str,
         OrderItem(
             order=order,
             product=item.product,
+            variant=item.variant,
             product_name=item.product.name,
             product_sku=item.product.sku,
-            unit_label=item.product.unit_label,
+            unit_label=(
+                item.variant.label if item.variant is not None
+                else item.product.unit_label
+            ),
             quantity=item.quantity,
             unit_mrp=item.unit_mrp,
             unit_price=item.unit_price,
@@ -584,13 +605,15 @@ def reorder(customer, order: Order) -> dict:
         )
 
     added, skipped = [], []
-    for item in order.items.select_related("product"):
+    for item in order.items.select_related("product", "variant"):
         product = Product.objects.filter(pk=item.product_id, is_deleted=False).first()
         if product is None or product.status != Product.Status.ACTIVE:
             skipped.append({"product": item.product_name, "reason": "no longer available"})
             continue
         try:
-            add_to_cart(customer, product, quantity=item.quantity)
+            # Re-add the same quantity option when it still exists; a deleted
+            # option falls back to the product's base line.
+            add_to_cart(customer, product, quantity=item.quantity, variant=item.variant)
             added.append({"product": product.name, "quantity": item.quantity})
         except BusinessRuleError as exc:
             skipped.append({"product": product.name, "reason": str(exc.detail)})

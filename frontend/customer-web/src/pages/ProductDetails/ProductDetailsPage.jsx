@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useFetch } from "../../hooks";
 import { catalogService } from "../../services/catalogService";
@@ -17,9 +17,17 @@ export default function ProductDetailsPage() {
   const navigate = useNavigate();
   const { add, quantityFor, busyProduct } = useCart();
   const [qty, setQty] = useState(1);
+  /* Which quantity option (500 g / 1 kg …) is picked. Reset when navigating
+   * to another product so the old size never carries over. */
+  const [selectedVariantId, setSelectedVariantId] = useState(null);
 
   const { data: product, loading, error, reload } = useFetch(() => catalogService.getProduct(id), [id]);
   const related = useFetch(() => catalogService.getRelated(id), [id]);
+
+  useEffect(() => {
+    setSelectedVariantId(null);
+    setQty(1);
+  }, [id]);
 
   if (loading) {
     return (
@@ -45,11 +53,30 @@ export default function ProductDetailsPage() {
     );
   }
 
-  const inCart = quantityFor(product.id);
+  /* Quantity options: pick the first one by default; every price, stock line
+   * and the add-to-cart call follow the selection. */
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const selectedVariant =
+    (selectedVariantId != null &&
+      variants.find((v) => String(v.id) === String(selectedVariantId))) ||
+    variants[0] ||
+    null;
+
+  const price = selectedVariant
+    ? Number(selectedVariant.selling_price)
+    : Number(product.selling_price);
+  const mrp = selectedVariant ? Number(selectedVariant.mrp) : Number(product.mrp);
+  const availableQty = selectedVariant
+    ? Number(selectedVariant.stock)
+    : Number(product.available_quantity ?? 0);
+  const outOfStock = selectedVariant
+    ? availableQty <= 0
+    : product.in_stock === false;
+
+  const inCart = quantityFor(product.id, selectedVariant ? selectedVariant.id : null);
   const busy = busyProduct === product.id;
-  const outOfStock = product.in_stock === false;
   const image = product.primary_image || product.image_url;
-  const discount = Math.round(Number(product.discount_percent) || 0);
+  const discount = mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
 
   return (
     <div className="container-page py-5 usm-page usm-product-detail">
@@ -85,6 +112,53 @@ export default function ProductDetailsPage() {
               {discount}% OFF
             </span>
           ) : null}
+
+          {/* Quantity options sit right under the image, as asked: tap one and
+              the price block below switches to that option's price. */}
+          {variants.length > 0 ? (
+            <div
+              className="mt-4 flex flex-wrap items-center justify-center gap-2"
+              role="group"
+              aria-label="Select quantity"
+            >
+              <span className="w-full text-center text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                Select quantity
+              </span>
+              {variants.map((v) => {
+                const active =
+                  selectedVariant && String(v.id) === String(selectedVariant.id);
+                const disabled = Number(v.stock) <= 0;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedVariantId(v.id);
+                      setQty(1);
+                    }}
+                    disabled={disabled}
+                    aria-pressed={active}
+                    title={disabled ? `${v.label} — out of stock` : `Buy ${v.label}`}
+                    className={`flex min-w-[5.5rem] flex-col items-center rounded-xl border px-3 py-1.5 transition ${
+                      active
+                        ? "border-brand-600 bg-brand-50 ring-2 ring-brand-500"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                  >
+                    <span className="text-sm font-bold text-slate-900">{v.label}</span>
+                    <span className="text-xs font-semibold text-slate-600">
+                      {formatMoney(v.selling_price)}
+                    </span>
+                    {disabled ? (
+                      <span className="text-[10px] font-bold uppercase text-rose-500">
+                        Out of stock
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
 
         {/* Buy box */}
@@ -99,26 +173,28 @@ export default function ProductDetailsPage() {
           <h1 className="mt-2.5 text-2xl font-extrabold leading-tight tracking-tight text-slate-900">
             {product.name}
           </h1>
-          <p className="mt-1 text-sm text-slate-500">{product.unit_label}</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {selectedVariant ? selectedVariant.label : product.unit_label}
+          </p>
 
+          {/* Price of the selected option (or the product's own price when it
+              has no options). */}
           <div className="mt-4 flex items-end gap-2.5">
-            <span className="text-3xl font-extrabold text-slate-900">{formatMoney(product.selling_price)}</span>
-            {Number(product.mrp) > Number(product.selling_price) ? (
+            <span className="text-3xl font-extrabold text-slate-900">{formatMoney(price)}</span>
+            {mrp > price ? (
               <>
-                <span className="pb-1 text-sm text-slate-400 line-through">{formatMoney(product.mrp)}</span>
+                <span className="pb-1 text-sm text-slate-400 line-through">{formatMoney(mrp)}</span>
                 <span className="pb-1 text-sm font-bold text-brand-700">
-                  Save {formatMoney(Number(product.mrp) - Number(product.selling_price))}
+                  Save {formatMoney(mrp - price)}
                 </span>
               </>
             ) : null}
           </div>
           <p className="mt-1 text-xs text-slate-500">Inclusive of all taxes</p>
 
-          {typeof product.available_quantity === "number" && !outOfStock ? (
+          {!outOfStock ? (
             <p className="mt-2 text-xs font-semibold text-slate-600">
-              {product.available_quantity > 10
-                ? "In stock"
-                : `Only ${product.available_quantity} left`}
+              {availableQty > 10 ? "In stock" : `Only ${availableQty} left`}
             </p>
           ) : null}
 
@@ -127,12 +203,12 @@ export default function ProductDetailsPage() {
             <QuantityStepper
               value={qty}
               onChange={(v) => setQty(Math.max(1, v))}
-              max={Math.min(99, product.available_quantity || 99)}
+              max={Math.min(99, availableQty || 99)}
               disabled={outOfStock}
             />
             <Button
               size="lg"
-              onClick={() => add(product.id, qty)}
+              onClick={() => add(product.id, qty, selectedVariant ? selectedVariant.id : null)}
               loading={busy}
               disabled={outOfStock}
               className="flex-1 sm:flex-none"
@@ -164,7 +240,7 @@ export default function ProductDetailsPage() {
           <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
             {[
               ["SKU", product.sku],
-              ["Unit", product.unit_label],
+              ["Unit", selectedVariant ? selectedVariant.label : product.unit_label],
               ["Category", product.category_name || product.parent_category],
               ["Brand", product.brand],
             ]
