@@ -1,12 +1,39 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import Input from "../common/Input";
+import Select from "../common/Select";
 import Button from "../common/Button";
 import { catalogService } from "../../services/catalogService";
 import { useNotification } from "../../context/NotificationContext";
 import { formatMoney } from "../../utils/format";
 
-const EMPTY_FORM = { label: "", mrp: "", selling_price: "", stock: "" };
+const EMPTY_FORM = { label: "", unit: "", mrp: "", selling_price: "", stock: "" };
+
+/* Units the shopper picks from; the saved label is "<value> <unit>"
+ * (e.g. "500 g", "1 L"). Empty unit = the typed text is used as-is. */
+const UNITS = [
+  { value: "", label: "— custom text —" },
+  { value: "g", label: "g (grams)" },
+  { value: "kg", label: "kg (kilograms)" },
+  { value: "ml", label: "ml (millilitres)" },
+  { value: "L", label: "L (litres)" },
+  { value: "piece", label: "piece" },
+  { value: "pack", label: "pack" },
+  { value: "dozen", label: "dozen" },
+  { value: "bunch", label: "bunch" },
+];
+
+/** Split a saved label ("500 g") back into value + unit for editing. */
+function parseLabel(label) {
+  const text = (label || "").trim();
+  const parts = text.split(/\s+/);
+  if (parts.length >= 2) {
+    const last = parts[parts.length - 1].toLowerCase();
+    const match = UNITS.find((u) => u.value && u.value.toLowerCase() === last);
+    if (match) return { value: parts.slice(0, -1).join(" "), unit: match.value };
+  }
+  return { value: text, unit: "" };
+}
 
 /**
  * Quantity options for one product ("1 kg", "500 g", "1 L" …).
@@ -61,8 +88,10 @@ export default function VariantManager({ product, onDirty }) {
     const selling = Number(form.selling_price);
     const stock = Number(form.stock);
 
-    if (!label) next.label = "Quantity is required, e.g. 1 kg or 500 ml.";
-    else if (label.length > 60) next.label = "Keep the label under 60 characters.";
+    if (!label) next.label = "Quantity is required, e.g. 500 or 1.";
+    else if (`${label} ${form.unit}`.trim().length > 60) {
+      next.label = "Keep the quantity under 60 characters.";
+    }
     if (form.mrp === "" || Number.isNaN(mrp) || mrp < 0) {
       next.mrp = "Enter the old price (0 or more).";
     }
@@ -85,7 +114,9 @@ export default function VariantManager({ product, onDirty }) {
     try {
       const payload = {
         product: product.id,
-        label: form.label.trim(),
+        label: form.unit
+          ? `${form.label.trim()} ${form.unit}`
+          : form.label.trim(),
         mrp: Number(form.mrp).toFixed(2),
         selling_price: Number(form.selling_price).toFixed(2),
         stock: Number(form.stock),
@@ -111,8 +142,9 @@ export default function VariantManager({ product, onDirty }) {
     setEditingId(variant.id);
     setPendingDeleteId(null);
     setErrors({});
+    const parsed = parseLabel(variant.label);
     setForm({
-      label: variant.label,
+      ...parsed,
       mrp: String(variant.mrp),
       selling_price: String(variant.selling_price),
       stock: String(variant.stock),
@@ -245,15 +277,33 @@ export default function VariantManager({ product, onDirty }) {
           )}
         </div>
 
-        <Input
-          label="Quantity"
-          required
-          placeholder='e.g. 1 kg, 500 g, 1 L, 500 ml'
-          value={form.label}
-          onChange={setField("label")}
-          error={errors.label}
-          containerClassName="w-full"
-        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input
+            label="Quantity value"
+            required
+            placeholder="e.g. 500, 1, 1/2"
+            value={form.label}
+            onChange={setField("label")}
+            error={errors.label}
+          />
+          <Select
+            label="Unit"
+            required
+            options={UNITS}
+            value={form.unit}
+            onChange={setField("unit")}
+            aria-label="Unit"
+          />
+        </div>
+        <p className="-mt-1 text-[11px] text-slate-500">
+          Saved as{" "}
+          <span className="font-semibold text-slate-700">
+            {form.label.trim() && form.unit
+              ? `${form.label.trim()} ${form.unit}`
+              : form.label.trim() || "…"}
+          </span>{" "}
+          — choose g, kg, ml, L, piece, pack, dozen or bunch, or custom text.
+        </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Input

@@ -13,6 +13,7 @@ import StatusPill from "../../components/tables/StatusPill";
 import ProductForm from "../../components/forms/ProductForm";
 import StockAdjustForm from "../../components/forms/StockAdjustForm";
 import VariantManager from "../../components/forms/VariantManager";
+import ProductViewModal from "../../components/forms/ProductViewModal";
 import ErrorState from "../../components/common/ErrorState";
 import { useListPage } from "../../hooks/useListPage";
 import { useStore } from "../../context/StoreContext";
@@ -39,6 +40,7 @@ export default function ProductsPage() {
   const [deleting, setDeleting] = useState(false);
   const [stockTarget, setStockTarget] = useState(null);
   const [variantTarget, setVariantTarget] = useState(null);
+  const [viewTarget, setViewTarget] = useState(null);
   const [stockSummary, setStockSummary] = useState(null);
   const [statusCounts, setStatusCounts] = useState({});
   const [categoryView, setCategoryView] = useState("all"); // all | active | hidden
@@ -100,6 +102,12 @@ export default function ProductsPage() {
       await catalogService.updateProduct(product.id, { is_featured: !product.is_featured });
       notify.success(product.is_featured ? "Removed from featured" : "Marked as featured");
       list.reload();
+      // Keep the open view dialog (if any) showing the fresh flag.
+      setViewTarget((current) =>
+        current && current.id === product.id
+          ? { ...current, is_featured: !product.is_featured }
+          : current,
+      );
     } catch (e) {
       notify.error(e.message || "Could not update the product.");
     }
@@ -208,10 +216,10 @@ export default function ProductsPage() {
             <PackagePlus className="h-4 w-4" aria-hidden="true" />
             <span className="sr-only">Adjust stock for {row.name}</span>
           </button>
-          <button type="button" onClick={() => toggleFeatured(row)} title="Toggle featured"
+          <button type="button" onClick={() => setViewTarget(row)} title="View product and quantity options"
             className="rounded p-1.5 text-slate-500 hover:bg-violet-50 hover:text-violet-700">
             <Eye className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Toggle featured for {row.name}</span>
+            <span className="sr-only">View {row.name}</span>
           </button>
           <button type="button" onClick={() => openEdit(row)} title="Edit"
             className="rounded p-1.5 text-slate-500 hover:bg-brand-50 hover:text-brand-700">
@@ -545,6 +553,20 @@ export default function ProductsPage() {
             mode="add"
             onSaved={() => { setStockTarget(null); list.reload(); bumpDataVersion(); }}
             onCancel={() => setStockTarget(null)}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(viewTarget)}
+        onClose={() => setViewTarget(null)}
+        title={viewTarget ? `View — ${viewTarget.name}` : "Product view"}
+        size="lg"
+      >
+        {viewTarget && (
+          <ProductViewModal
+            product={viewTarget}
+            onToggleFeatured={() => toggleFeatured(viewTarget)}
           />
         )}
       </Modal>
