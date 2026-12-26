@@ -1,0 +1,114 @@
+/* Shared one-line carousel behavior for customer weight and category rails. */
+.horizontal-scroll-rail {
+  position: relative;
+  min-width: 0;
+}
+
+.horizontal-scroll-rail__track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.horizontal-scroll-rail__track::-webkit-scrollbar {
+  display: none;
+}
+
+.horizontal-scroll-rail__track > * {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.horizontal-scroll-rail__track:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.horizontal-scroll-rail__arrow {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d5e8da;
+  border-radius: 50%;
+  color: #15803d;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 5px 14px rgba(20, 60, 30, 0.16);
+  font: inherit;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background-color 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
+}
+
+.horizontal-scroll-rail__arrow span {
+  display: block;
+  margin-top: -3px;
+}
+
+.horizontal-scroll-rail__arrow--left {
+  left: -12px;
+}
+
+.horizontal-scroll-rail__arrow--right {
+  right: -12px;
+}
+
+.horizontal-scroll-rail__arrow:hover:not(:disabled) {
+  background: #f0fdf4;
+  box-shadow: 0 7px 18px rgba(20, 60, 30, 0.22);
+}
+
+.horizontal-scroll-rail__arrow:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 2px;
+}
+
+.horizontal-scroll-rail__arrow:disabled {
+  opacity: 0.25;
+  box-shadow: none;
+  cursor: default;
+}
+
+@media (max-width: 639px) {
+  .horizontal-scroll-rail__arrow {
+    width: 30px;
+    height: 30px;
+    font-size: 22px;
+  }
+
+  .horizontal-scroll-rail__arrow--left {
+    left: -7px;
+  }
+
+  .horizontal-scroll-rail__arrow--right {
+    right: -7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .horizontal-scroll-rail__track {
+    scroll-behavior: auto;
+  }
+
+  .horizontal-scroll-rail__arrow {
+    transition: none;
+  }
+}

@@ -9,13 +9,19 @@ import Button from "../common/Button";
 import { productSchema, applyServerErrors, cleanPayload } from "../../validations";
 import { PRODUCT_STATUSES, UNIT_TYPES } from "../../utils/constants";
 import { catalogService } from "../../services/catalogService";
+import WeightPresetEditor from "./WeightPresetEditor";
+import {
+  weightOptionsPayload,
+  withProductWeightDefaults,
+} from "../../utils/weightOptions";
 import { useNotification } from "../../context/NotificationContext";
 
 /**
  * Create / edit a product. Field names match ProductWriteRequest exactly:
  * name*, sku, barcode, category*, brand, description, short_description,
  * unit_type, unit_value, mrp*, selling_price*, image, is_vegetarian,
- * tax_percent, max_order_quantity, status, is_featured, display_order.
+ * tax_percent, max_order_quantity, weight_options_enabled, weight_options,
+ * status, is_featured, display_order.
  *
  * The Zod schema blocks selling_price > mrp in the browser; DRF enforces it
  * again server-side.
@@ -26,6 +32,8 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
   const [imageError, setImageError] = useState("");
   const [selectedImageName, setSelectedImageName] = useState("");
   const [preview, setPreview] = useState(product?.image_url || product?.primary_image || null);
+  const [weightRows, setWeightRows] = useState(null);
+  const [weightError, setWeightError] = useState("");
   const isEdit = Boolean(product?.id);
 
   const {
@@ -46,6 +54,7 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
       selling_price: product?.selling_price || "",
       tax_percent: product?.tax_percent ?? 0,
       max_order_quantity: product?.max_order_quantity ?? 10,
+      weight_options_enabled: product?.weight_options_enabled || false,
       status: product?.status || "active",
       is_featured: product?.is_featured || false,
       is_vegetarian: product?.is_vegetarian || false,
@@ -55,6 +64,7 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
 
   const mrp = watch("mrp");
   const price = watch("selling_price");
+  const weightOptionsEnabled = watch("weight_options_enabled");
   const discount = Number(mrp) > 0 && Number(price) > 0
     ? Math.max(0, ((Number(mrp) - Number(price)) / Number(mrp)) * 100)
     : 0;
@@ -73,6 +83,14 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
   };
 
   const submit = async (values) => {
+    const productStock = product?.available_quantity ?? product?.stock ?? 0;
+    const normalizedWeightRows = weightOptionsEnabled
+      ? withProductWeightDefaults(weightRows, {
+        mrp: values.mrp,
+        selling_price: values.selling_price,
+      }, { overwrite: true })
+      : weightRows;
+    setWeightError("");
     const file = document.getElementById("product-image")?.files?.[0];
     if (!isEdit && !file) {
       setImageError("Please choose a product image.");
@@ -83,6 +101,9 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
     setSaving(true);
     try {
       const payload = cleanPayload(values);
+      if (weightOptionsEnabled) {
+        payload.weight_options = weightOptionsPayload(normalizedWeightRows, { stock: productStock });
+      }
       if (file) payload.image = file;
 
       const saved = isEdit
@@ -147,7 +168,22 @@ export default function ProductForm({ product = null, categories = [], onSaved, 
           <input type="checkbox" {...register("is_vegetarian")} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
           Vegetarian
         </label>
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" {...register("weight_options_enabled")} className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+          Enable preset weight options (loose products)
+        </label>
       </div>
+
+      {weightOptionsEnabled ? (
+        <WeightPresetEditor
+          product={product}
+          rows={weightRows}
+          onChange={setWeightRows}
+          error={weightError}
+          baseMrp={mrp}
+          baseSellingPrice={price}
+        />
+      ) : null}
 
       <div>
         <span className="mb-1 block text-xs font-semibold text-slate-600">Product image {!isEdit && <span className="text-rose-600">*</span>}</span>

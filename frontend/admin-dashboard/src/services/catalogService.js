@@ -1,5 +1,15 @@
 import { get, getPaginated, post, patch, del, postMultipart } from "./api";
 
+/** Multipart forms need the nested weight list encoded as JSON. */
+function prepareProductPayload(payload) {
+  if (!(payload.image instanceof File)) return payload;
+  const fields = { ...payload };
+  if (fields.weight_options && typeof fields.weight_options !== "string") {
+    fields.weight_options = JSON.stringify(fields.weight_options);
+  }
+  return fields;
+}
+
 /**
  * Categories, products and product images - full admin CRUD.
  * Every function maps to a documented endpoint; nothing is invented.
@@ -26,10 +36,18 @@ export const catalogService = {
   /* ---------------- Products ---------------- */
   getProducts: (params) => getPaginated("/catalog/products/", params),
   getProduct: (id) => get(`/catalog/products/${id}/`),
-  createProduct: (payload) =>
-    payload.image instanceof File ? postMultipart("/catalog/products/", payload) : post("/catalog/products/", payload),
-  updateProduct: (id, payload) =>
-    payload.image instanceof File ? postMultipart(`/catalog/products/${id}/`, payload, "patch") : patch(`/catalog/products/${id}/`, payload),
+  createProduct: (payload) => {
+    const fields = prepareProductPayload(payload);
+    return fields.image instanceof File
+      ? postMultipart("/catalog/products/", fields)
+      : post("/catalog/products/", fields);
+  },
+  updateProduct: (id, payload) => {
+    const fields = prepareProductPayload(payload);
+    return fields.image instanceof File
+      ? postMultipart(`/catalog/products/${id}/`, fields, "patch")
+      : patch(`/catalog/products/${id}/`, fields);
+  },
   deleteProduct: (id) => del(`/catalog/products/${id}/`),
   setProductStatus: (id, status) => post(`/catalog/products/${id}/status/`, { status }),
   getProductImages: (productId) => get(`/catalog/products/${productId}/images/`),

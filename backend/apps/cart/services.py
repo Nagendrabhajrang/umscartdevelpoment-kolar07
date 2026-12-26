@@ -135,6 +135,30 @@ def _validate_product_purchasable(product, quantity: int, variant=None) -> None:
     line carries a quantity option, the option's own stock is what counts.
     """
     _validate_product_sellable(product)
+    if product.weight_options_enabled and variant is None:
+        raise BusinessRuleError(
+            message="Please choose a weight option before adding this product to the cart.",
+            code="weight_option_required",
+            details={"product_id": product.id},
+        )
+    if variant is not None:
+        expected_type = (
+            "weight" if product.weight_options_enabled else "standard"
+        )
+        if variant.option_type != expected_type:
+            raise BusinessRuleError(
+                message=(
+                    "Please choose an available preset weight for this product."
+                    if product.weight_options_enabled
+                    else "This quantity option is not available for this product."
+                ),
+                code="variant_not_available",
+                details={
+                    "product_id": product.id,
+                    "variant_id": variant.id,
+                    "variant_label": variant.label,
+                },
+            )
     _validate_stock(product, quantity, variant=variant)
     _validate_quantity_cap(product, quantity)
 

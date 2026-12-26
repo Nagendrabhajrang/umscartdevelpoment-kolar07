@@ -9,7 +9,9 @@ import Button from "../../components/common/Button";
 import Badge from "../../components/common/Badge";
 import Skeleton from "../../components/common/Skeleton";
 import ErrorState from "../../components/common/ErrorState";
+import HorizontalScrollRail from "../../components/common/HorizontalScrollRail";
 import { formatMoney } from "../../utils/format";
+import "./ProductDetailsPage.css";
 
 /** Single product: gallery-ish image, price block, quantity, add to cart. */
 export default function ProductDetailsPage() {
@@ -55,12 +57,21 @@ export default function ProductDetailsPage() {
 
   /* Quantity options: pick the first one by default; every price, stock line
    * and the add-to-cart call follow the selection. */
-  const variants = Array.isArray(product.variants) ? product.variants : [];
+  const allVariants = Array.isArray(product.variants) ? product.variants : [];
+  // Weight mode is preset-only for customers. Standard quantity rows remain
+  // in the admin and are shown only while the product checkbox is off.
+  const variants = allVariants.filter((variant) =>
+    product.weight_options_enabled
+      ? variant.option_type === "weight"
+      : variant.option_type !== "weight",
+  );
+  const defaultVariant = product.weight_options_enabled
+    ? variants.find((variant) => variant.option_type === "weight") || variants[0] || null
+    : variants[0] || null;
   const selectedVariant =
     (selectedVariantId != null &&
       variants.find((v) => String(v.id) === String(selectedVariantId))) ||
-    variants[0] ||
-    null;
+    defaultVariant;
 
   const price = selectedVariant
     ? Number(selectedVariant.selling_price)
@@ -69,9 +80,10 @@ export default function ProductDetailsPage() {
   const availableQty = selectedVariant
     ? Number(selectedVariant.stock)
     : Number(product.available_quantity ?? 0);
-  const outOfStock = selectedVariant
+  const weightOptionsMissing = Boolean(product.weight_options_enabled && variants.length === 0);
+  const outOfStock = weightOptionsMissing || (selectedVariant
     ? availableQty <= 0
-    : product.in_stock === false;
+    : product.in_stock === false);
 
   const inCart = quantityFor(product.id, selectedVariant ? selectedVariant.id : null);
   const busy = busyProduct === product.id;
@@ -113,9 +125,74 @@ export default function ProductDetailsPage() {
             </span>
           ) : null}
 
-          {/* Quantity options sit right under the image, as asked: tap one and
-              the price block below switches to that option's price. */}
-          {variants.length > 0 ? (
+          {/* Preset packs use selectable cards so customers can compare the
+              calculated price and availability before adding to cart. */}
+          {product.weight_options_enabled && variants.length > 0 ? (
+            <div className="usm-weight-selector">
+              <div className="usm-weight-selector__header">
+                <div>
+                  <span className="usm-weight-selector__eyebrow">Pack size</span>
+                  <h2>Select weight</h2>
+                </div>
+                <span className="usm-weight-selector__badge">Auto prices</span>
+              </div>
+              <p className="usm-weight-selector__intro">
+                Choose a pack. Its price and availability update automatically.
+              </p>
+              <HorizontalScrollRail
+                className="usm-weight-selector__carousel"
+                trackClassName="usm-weight-selector__grid"
+                label="weight options"
+              >
+                {variants.map((variant) => {
+                  const active = Boolean(
+                    selectedVariant && String(variant.id) === String(selectedVariant.id),
+                  );
+                  const disabled = Number(variant.stock) <= 0;
+                  const variantMrp = Number(variant.mrp);
+                  const variantPrice = Number(variant.selling_price);
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariantId(variant.id);
+                        setQty(1);
+                      }}
+                      disabled={disabled}
+                      aria-pressed={active}
+                      title={disabled ? `${variant.label} — out of stock` : `Buy ${variant.label}`}
+                      className={`usm-weight-option${active ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}
+                    >
+                      <span className="usm-weight-option__top">
+                        <span className="usm-weight-option__label">{variant.label}</span>
+                        <span className="usm-weight-option__check" aria-hidden="true">
+                          {active ? "✓" : ""}
+                        </span>
+                      </span>
+                      <span className="usm-weight-option__price">
+                        {formatMoney(variant.selling_price)}
+                      </span>
+                      <span className="usm-weight-option__details">
+                        {variantMrp > variantPrice ? (
+                          <span className="usm-weight-option__mrp">
+                            {formatMoney(variant.mrp)}
+                          </span>
+                        ) : null}
+                        <span className={`usm-weight-option__status${disabled ? " is-out" : ""}`}>
+                          {disabled ? "Out of stock" : "In stock"}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </HorizontalScrollRail>
+              <p className="usm-weight-selector__note">
+                Prices are calculated from the product’s per-kg MRP and selling price.
+              </p>
+            </div>
+          ) : null}
+          {!product.weight_options_enabled && variants.length > 0 ? (
             <div
               className="mt-4 flex flex-wrap items-center justify-center gap-2"
               role="group"
@@ -158,6 +235,11 @@ export default function ProductDetailsPage() {
                 );
               })}
             </div>
+          ) : null}
+          {weightOptionsMissing ? (
+            <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs font-semibold text-amber-800">
+              Weight options have not been configured for this product yet.
+            </p>
           ) : null}
         </div>
 

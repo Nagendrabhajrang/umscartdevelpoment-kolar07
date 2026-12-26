@@ -147,12 +147,60 @@ def get_category_or_404(identifier) -> Category:
 # ---------------------------------------------------------------------------
 # Products
 # ---------------------------------------------------------------------------
+def sync_weight_options(product, options) -> None:
+    """Create/update preset weights without touching standard options.
+
+    Only rows marked as ``option_type='weight'`` are removed when an admin
+    unticks a preset. Existing standard quantity options, including one with
+    the same label, are updated in place or left alone as appropriate.
+    """
+    from apps.catalog.models import ProductVariant
+
+    kept_weight_ids = []
+    for index, option in enumerate(options or []):
+        label = option["label"]
+        variant = ProductVariant.objects.filter(
+            product=product,
+            label__iexact=label,
+            option_type=ProductVariant.OptionType.WEIGHT,
+        ).first()
+        values = {
+            "mrp": option["mrp"],
+            "selling_price": option["selling_price"],
+            "stock": option["stock"],
+            "display_order": index,
+        }
+        if variant is None:
+            variant = ProductVariant.objects.create(
+                product=product,
+                label=label,
+                option_type=ProductVariant.OptionType.WEIGHT,
+                **values,
+            )
+        else:
+            for field, value in values.items():
+                setattr(variant, field, value)
+            variant.save(update_fields=[*values.keys(), "updated_at"])
+        kept_weight_ids.append(variant.pk)
+
+    ProductVariant.objects.filter(
+        product=product, option_type=ProductVariant.OptionType.WEIGHT
+    ).exclude(pk__in=kept_weight_ids).delete()
+
+    # The admin update view loads the product with variants prefetched. Do not
+    # let that old cache make the immediate PATCH response return stale prices.
+    prefetched = getattr(product, "_prefetched_objects_cache", None)
+    if prefetched is not None:
+        prefetched.pop("variants", None)
+
+
 @transaction.atomic
 def create_product(*, name, category, mrp, selling_price, sku=None, barcode="",
                    brand="", description="", short_description="", unit_type="piece",
                    unit_value=1, image=None, is_vegetarian=True, tax_percent=0,
                    max_order_quantity=20, status="active", is_featured=False,
-                   display_order=0, slug=None, initial_quantity=0) -> Product:
+                   display_order=0, slug=None, initial_quantity=0,
+                   weight_options=None, weight_options_enabled=False) -> Product:
     from apps.inventory.services import set_initial_stock
 
     if selling_price > mrp:
@@ -184,6 +232,7 @@ def create_product(*, name, category, mrp, selling_price, sku=None, barcode="",
         is_vegetarian=is_vegetarian,
         tax_percent=tax_percent,
         max_order_quantity=max_order_quantity,
+        weight_options_enabled=weight_options_enabled,
         status=status,
         is_featured=is_featured,
         display_order=display_order,
@@ -203,6 +252,8 @@ def create_product(*, name, category, mrp, selling_price, sku=None, barcode="",
     # Every product gets its inventory row immediately so stock lookups never
     # need to handle a missing relation.
     set_initial_stock(product, quantity=initial_quantity or 0)
+    if product.weight_options_enabled and weight_options is not None:
+        sync_weight_options(product, weight_options)
 
     logger.info("Product created id=%s sku=%s", product.id, product.sku)
     return product
@@ -210,6 +261,7 @@ def create_product(*, name, category, mrp, selling_price, sku=None, barcode="",
 
 @transaction.atomic
 def update_product(product: Product, **data) -> Product:
+    weight_options = data.pop("weight_options", None)
     mrp = data.get("mrp", product.mrp)
     selling_price = data.get("selling_price", product.selling_price)
     if selling_price > mrp:
@@ -232,6 +284,8 @@ def update_product(product: Product, **data) -> Product:
         setattr(product, field, value)
     product.full_clean(exclude=["uid", "created_at", "updated_at"])
     product.save()
+    if product.weight_options_enabled and weight_options is not None:
+        sync_weight_options(product, weight_options)
     logger.info("Product updated id=%s fields=%s", product.id, sorted(data))
     return product
 

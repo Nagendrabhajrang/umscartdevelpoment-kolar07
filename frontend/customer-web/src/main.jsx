@@ -12,3 +12,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     </ErrorBoundary>
   </React.StrictMode>,
 );
+
+// PWA: register the service worker (public/sw.js). Failures are silent —
+// the store works fully without it, it only adds installability + offline
+// shell caching.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}

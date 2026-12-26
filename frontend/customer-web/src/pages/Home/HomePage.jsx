@@ -9,6 +9,7 @@ import { bannerService } from "../../services/bannerService";
 import { catalogService } from "../../services/catalogService";
 import { useStore } from "../../context/StoreContext";
 import ProductCarousel from "../../components/product/ProductCarousel";
+import HorizontalScrollRail from "../../components/common/HorizontalScrollRail";
 import HeroCarousel from "../../components/home/HeroCarousel";
 import Skeleton, { SkeletonCard } from "../../components/common/Skeleton";
 
@@ -84,7 +85,11 @@ export default function HomePage() {
         ) : topCategories.length === 0 ? (
           <p className="home-category-message">No categories available just yet.</p>
         ) : (
-          <div className="home-category-grid">
+          <HorizontalScrollRail
+            className="home-category-carousel"
+            trackClassName="home-category-grid"
+            label="product categories"
+          >
             {topCategories.map((c) => (
               <Link key={c.id} to={`/products?category=${c.id}`} className="home-round-category">
                 <span className="home-round-category__ring">
@@ -93,7 +98,7 @@ export default function HomePage() {
                 <span className="home-round-category__name">{c.name}</span>
               </Link>
             ))}
-          </div>
+          </HorizontalScrollRail>
         )}
       </section>
 

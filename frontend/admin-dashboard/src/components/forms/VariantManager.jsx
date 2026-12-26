@@ -57,7 +57,9 @@ export default function VariantManager({ product, onDirty }) {
     setLoading(true);
     try {
       const page = await catalogService.getVariants(product.id);
-      setVariants(page.results);
+      // This manager is for the original quantity options. Preset weights are
+      // edited in the shared Add/Edit Product form, including same-label rows.
+      setVariants((page.results || []).filter((variant) => variant.option_type !== "weight"));
     } catch (e) {
       notify.error(e.message || "Could not load quantity options.");
     } finally {

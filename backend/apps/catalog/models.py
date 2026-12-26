@@ -170,6 +170,13 @@ class Product(BaseModel, SoftDeleteModel):
     max_order_quantity = models.PositiveIntegerField(
         default=20, help_text="Per-order cap to prevent abuse."
     )
+    weight_options_enabled = models.BooleanField(
+        default=False,
+        help_text=(
+            "Show the preset gram/kilogram options for this loose product. "
+            "Existing standard quantity options are left untouched."
+        ),
+    )
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.ACTIVE, db_index=True
     )
@@ -244,20 +251,43 @@ class Product(BaseModel, SoftDeleteModel):
     def discount_amount(self) -> Decimal:
         return max(Decimal("0.00"), self.mrp - self.selling_price)
 
-    def _variant_list(self) -> list:
-        """All quantity options, using the prefetch cache when available."""
-        return list(self.variants.all())
+    def _variant_list(self, visible_only: bool = True) -> list:
+        """Return the options exposed to the storefront.
+
+        Weight mode is deliberately preset-only: old standard quantity rows
+        stay in the database and in the admin Quantity options manager, but are
+        not sold as a second, hidden option alongside the customer's weights.
+        With weight mode off, the original standard options remain unchanged.
+        """
+        variants = list(self.variants.all())
+        if visible_only:
+            option_type = (
+                ProductVariant.OptionType.WEIGHT
+                if self.weight_options_enabled
+                else ProductVariant.OptionType.STANDARD
+            )
+            variants = [v for v in variants if v.option_type == option_type]
+        return variants
+
+    @property
+    def visible_variants(self) -> list:
+        """Options currently exposed to the storefront."""
+        return self._variant_list()
 
     @property
     def has_variants(self) -> bool:
-        """True when the product sells quantity options (500 g / 1 kg …)."""
-        return bool(self._variant_list())
+        """True when the customer must choose a quantity/weight option."""
+        # A flagged product with no options yet must not quick-add at the base
+        # price; its product page will ask the admin to configure the weights.
+        return self.weight_options_enabled or bool(self._variant_list())
 
     @property
     def in_stock(self) -> bool:
-        # Quantity options (500 g / 1 kg …) own their stock: when a product
-        # has them, availability is driven by the options, not the base row.
+        # Quantity options own their stock: when a product has them,
+        # availability is driven by the options, not the base row.
         variants = self._variant_list()
+        if self.weight_options_enabled and not variants:
+            return False
         if variants:
             return any(v.stock > 0 for v in variants)
         stock = getattr(self, "stock", None)
@@ -266,6 +296,8 @@ class Product(BaseModel, SoftDeleteModel):
     @property
     def available_quantity(self) -> int:
         variants = self._variant_list()
+        if self.weight_options_enabled and not variants:
+            return 0
         if variants:
             return sum(v.stock for v in variants)
         stock = getattr(self, "stock", None)
@@ -318,8 +350,13 @@ class ProductVariant(BaseModel):
     Each option carries its own MRP, selling price and stock counter. The
     storefront shows the options on the product page; picking one swaps the
     displayed price, and the cart snapshots that option's prices like any
-    other price. A product without variants behaves exactly as before.
+    other price. ``option_type`` separates the original options from the new
+    preset-weight feature so the old feature is never erased.
     """
+
+    class OptionType(models.TextChoices):
+        STANDARD = "standard", "Standard quantity option"
+        WEIGHT = "weight", "Preset weight option"
 
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name="variants"
@@ -327,6 +364,12 @@ class ProductVariant(BaseModel):
     label = models.CharField(
         max_length=60,
         help_text='Quantity shown to the customer, e.g. "1 kg" or "500 ml".',
+    )
+    option_type = models.CharField(
+        max_length=20,
+        choices=OptionType.choices,
+        default=OptionType.STANDARD,
+        help_text="Standard options are the original feature; weight options are presets.",
     )
     mrp = models.DecimalField(
         max_digits=12, decimal_places=2,
@@ -350,7 +393,8 @@ class ProductVariant(BaseModel):
         ordering = ("display_order", "id")
         constraints = [
             models.UniqueConstraint(
-                fields=["product", "label"], name="unique_variant_label_per_product"
+                fields=["product", "label", "option_type"],
+                name="unique_variant_label_type_per_product",
             ),
             models.CheckConstraint(
                 condition=models.Q(selling_price__gte=0),

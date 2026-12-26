@@ -33,6 +33,7 @@ export const productSchema = z
     selling_price: priceField("Selling price"),
     tax_percent: z.coerce.number().min(0, "Tax cannot be negative").max(100, "Tax cannot exceed 100%").optional(),
     max_order_quantity: z.coerce.number().int().min(1, "At least 1").max(9999).optional(),
+    weight_options_enabled: z.boolean().optional(),
     status: z.enum(["draft", "active", "inactive", "discontinued"]).optional(),
     is_featured: z.boolean().optional(),
     is_vegetarian: z.boolean().optional(),
