@@ -108,6 +108,8 @@ class Api {
   static final http.Client _client = http.Client();
   static final Map<String, String> _cookies = <String, String>{};
   static String? _csrf;
+  static Future<bool?>? _encryptedUrlsFuture;
+  static final Map<String, Uri> _secureUris = <String, Uri>{};
 
   /// True when this file keeps the sign-in cookie itself: always on a phone,
   /// and in the browser copy that is served by serve_web.py. A browser may
@@ -171,6 +173,101 @@ class Api {
       clean[key] = text;
     });
     return clean.isEmpty ? uri : uri.replace(queryParameters: clean);
+  }
+
+  static Future<bool?> _encryptedUrlsEnabled() {
+    _encryptedUrlsFuture ??= _loadEncryptedUrlsFlag();
+    return _encryptedUrlsFuture!;
+  }
+
+  static Future<bool?> _loadEncryptedUrlsFlag() async {
+    try {
+      final response = await _client.get(
+        Uri.parse('${ApiConfig.base}/api/v1/secure-url/'),
+      );
+      if (response.statusCode == 404) return false; // Older legacy backend.
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body);
+      if (data is! Map) return null;
+      return data['enabled'] == true;
+    } catch (_) {
+      // Null means unknown, not disabled. The caller must not silently send a
+      // plaintext API URL when the security control plane cannot be reached.
+      return null;
+    }
+  }
+
+  static bool _isSecureControlPath(String path) {
+    final normalized = path.length > 1 ? path.replaceFirst(RegExp(r'/+$'), '') : path;
+    return normalized == '/api/v1/secure-url' ||
+        normalized == '/api/v1/secure-url/decode';
+  }
+
+  /// Encrypt the complete API path and query while preserving the request's
+  /// method, headers, body and cookies. Control-plane calls stay direct so
+  /// issuing a token can never recursively call itself.
+  static Future<Uri> _requestUri(
+    String path,
+    Map<String, dynamic>? query,
+  ) async {
+    final logical = _uri(path, query);
+    final isApi = logical.path == '/api' || logical.path.startsWith('/api/');
+    if (!isApi || _isSecureControlPath(logical.path)) {
+      return logical;
+    }
+    final encrypted = await _encryptedUrlsEnabled();
+    if (encrypted == null) {
+      throw ApiError(
+        'The secure URL service is unavailable.',
+        code: 'secure_url_error',
+      );
+    }
+    if (!encrypted) return logical;
+
+    final cacheKey = logical.toString();
+    final cached = _secureUris[cacheKey];
+    if (cached != null) return cached;
+
+    final logicalUrl = '${logical.path}'
+        '${logical.hasQuery ? '?${logical.query}' : ''}';
+    final response = await _client.post(
+      Uri.parse('${ApiConfig.base}/api/v1/secure-url/'),
+      headers: <String, String>{'Content-Type': 'application/json'},
+      body: jsonEncode(<String, dynamic>{
+        'path': logicalUrl,
+        'kind': 'api',
+        'app': 'mobile',
+      }),
+    );
+    if (response.statusCode != 200) {
+      throw ApiError(
+        'The secure URL service could not issue a token.',
+        status: response.statusCode,
+        code: 'secure_url_error',
+      );
+    }
+    final data = jsonDecode(response.body);
+    final secure = data is Map ? data['url'] : null;
+    if (secure is! String || secure.isEmpty) {
+      throw ApiError(
+        'The secure URL service returned an invalid response.',
+        code: 'secure_url_error',
+      );
+    }
+    final parsed = Uri.tryParse(secure);
+    final target = parsed != null && parsed.hasScheme
+        ? parsed
+        : Uri.parse('${ApiConfig.base}$secure');
+    final base = Uri.parse(ApiConfig.base);
+    if (target.scheme != base.scheme || target.host != base.host ||
+        target.port != base.port) {
+      throw ApiError(
+        'The secure URL service returned another origin.',
+        code: 'secure_url_error',
+      );
+    }
+    _secureUris[cacheKey] = target;
+    return target;
   }
 
   static Future<String?> _csrfToken() async {
@@ -256,7 +353,7 @@ class Api {
 
     http.Response res;
     try {
-      final req = http.Request(method, _uri(path, query));
+      final req = http.Request(method, await _requestUri(path, query));
       req.headers.addAll(headers);
       if (change && (body != null || method != 'DELETE')) {
         req.headers['Content-Type'] = 'application/json';
@@ -264,7 +361,8 @@ class Api {
       }
       final streamed = await _client.send(req).timeout(_timeout);
       res = await http.Response.fromStream(streamed).timeout(_timeout);
-    } catch (_) {
+    } catch (error) {
+      if (error is ApiError) throw error;
       throw ApiError(
         'Cannot reach the server. Check that the backend is running.',
         code: 'network_error',

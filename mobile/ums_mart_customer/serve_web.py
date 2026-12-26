@@ -25,7 +25,7 @@ API = os.environ.get("API_UPSTREAM", "http://127.0.0.1:8000")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "web")
 PORT = int(os.environ.get("PORT", "8099"))
 
-PROXY_PREFIXES = ("/api/", "/media/")
+PROXY_PREFIXES = ("/api/", "/media/", "/_secure/", "/_pages/", "/__secure_assets/")
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade", "host", "content-length",
@@ -207,6 +207,6 @@ if __name__ == "__main__":
             print(f"API upstream {API} is reachable.")
     except OSError:
         print(f"WARNING: {API} is not answering — start Django first.", file=sys.stderr)
-    print(f"Flutter customer app on http://localhost:{PORT}  (proxy: /api, /media -> {API})")
+    print(f"Flutter customer app on http://localhost:{PORT}  (API/media/secure URL proxy -> {API})")
     with Server((host, PORT), Handler) as httpd:
         httpd.serve_forever()

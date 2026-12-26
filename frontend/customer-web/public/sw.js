@@ -2,33 +2,34 @@
  * USM Mart service worker — PWA layer.
  *
  * Deliberately conservative:
- *  - NEVER caches /api/ (session, cart, orders) or cross-origin requests.
- *  - Navigations are network-first (fresh HTML, cached shell only offline).
- *  - Only immutable/static assets are cache-first: /assets/ (Vite hashed),
- *    /icons/, /manifest.json, and product images (/media/) with revalidate.
+ *  - NEVER caches /api/, the encrypted gateway, or cross-origin requests.
+ *  - Encrypted page/asset URLs bypass this worker entirely; their tokens must
+ *    not be replaced by a cached legacy shell or legacy asset URL.
+ *  - Legacy navigations are network-first; immutable/static assets are
+ *    cache-first: /assets/ (Vite hashed), /icons/, /manifest.json, and product
+ *    images (/media/) with revalidate.
  *  - Dev-safe: Vite's /src/ modules and HMR websocket are untouched.
  */
-const VERSION = "v3-weight-options";
+const VERSION = "v4-encrypted-urls";
 const STATIC_CACHE = `ums-static-${VERSION}`;
 const PAGE_CACHE = `ums-pages-${VERSION}`;
 const CURRENT_CACHES = [STATIC_CACHE, PAGE_CACHE];
 
-const PRECACHE = [
-  "/manifest.json",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-512.png",
+// Do not precache root-relative files: a secure SPA shell rewrites those to
+// /__secure_assets/<app>/..., and the worker does not know the current app or
+// page token at install time. Legacy assets are cached when actually fetched.
+const NEVER_CACHE = [
+  "/api/",
+  "/_secure/",
+  "/_pages/",
+  "/__secure_assets/",
+  "/console/",
+  "/admin/",
+  "/sw.js",
 ];
 
-const NEVER_CACHE = ["/api/", "/console/", "/admin/", "/sw.js"];
-
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
@@ -48,6 +49,14 @@ self.addEventListener("activate", (event) => {
 
 function isNeverCache(url) {
   return NEVER_CACHE.some((path) => url.pathname.startsWith(path));
+}
+
+function isEncryptedGateway(url) {
+  return (
+    url.pathname.startsWith("/_secure/") ||
+    url.pathname.startsWith("/_pages/") ||
+    url.pathname.startsWith("/__secure_assets/")
+  );
 }
 
 function isStaticAsset(url) {
@@ -74,8 +83,8 @@ async function networkFirstNavigation(request) {
   } catch (err) {
     const cached = await cache.match(request);
     if (cached) return cached;
-    const shell = await cache.match("/");
-    if (shell) return shell;
+    // Do not fall back to a legacy root shell: it can contain plaintext asset
+    // and route URLs after encrypted mode has been enabled.
     throw err;
   }
 }
@@ -118,7 +127,9 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return; // MSG91 widget, fonts CDN, etc.
-  if (isNeverCache(url)) return;
+  // Secure tokens are opaque, single-purpose transport URLs. Always let the
+  // network/Django gateway handle them instead of caching or rewriting them.
+  if (isEncryptedGateway(url) || isNeverCache(url)) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));

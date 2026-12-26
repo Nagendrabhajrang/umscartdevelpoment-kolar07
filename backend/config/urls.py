@@ -18,6 +18,14 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+from common.secure_page_views import (
+    SecureAssetView,
+    SecurePageView,
+    SecureServiceWorkerView,
+)
+from common.secure_url_views import SecureURLDecodeView, SecureURLIssueView
+from common.url_security import secure_page_prefix
+
 admin.site.site_header = "USM Mart Administration"
 admin.site.site_title = "USM Mart Admin"
 admin.site.index_title = "USM Mart - Store Operations"
@@ -245,8 +253,31 @@ urlpatterns_auth = [
 
 urlpatterns = [
     path("", api_index, name="api-index"),
+    path(
+        f"{secure_page_prefix().strip('/')}/<str:token>/",
+        SecurePageView.as_view(),
+        name="secure-page",
+    ),
+    path(
+        "__secure_assets/<str:app>/<path:asset_path>",
+        SecureAssetView.as_view(),
+        name="secure-assets",
+    ),
     path("admin/", admin.site.urls),
+    # The customer PWA registers this control file at the root. When encrypted
+    # pages are active, serve the same file through the app-scoped static view.
+    path(
+        "sw.js",
+        SecureServiceWorkerView.as_view(),
+        name="customer-service-worker",
+    ),
     path("api/v1/", api_v1_index, name="api-v1-index"),
+    path("api/v1/secure-url/", SecureURLIssueView.as_view(), name="secure-url-issue"),
+    path(
+        "api/v1/secure-url/decode/",
+        SecureURLDecodeView.as_view(),
+        name="secure-url-decode",
+    ),
     path("api/v1/", include(API_V1_PATTERNS, namespace="v1")),
     path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path(

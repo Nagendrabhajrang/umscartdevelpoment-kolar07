@@ -30,7 +30,8 @@ class RequestLoggingMiddleware:
             logger.info(
                 "%s %s -> %s (%0.1f ms) ip=%s rid=%s",
                 request.method,
-                request.path,  # Do not log query strings containing personal data.
+                getattr(request, "secure_url_original_path", request.path),
+                # Do not log query strings containing personal data.
                 getattr(response, "status_code", "-"),
                 duration_ms,
                 _client_ip(request),
@@ -192,7 +193,7 @@ class ApiExceptionMiddleware:
         error_logger.exception(
             "Unhandled API exception on %s %s rid=%s",
             request.method,
-            request.path,
+            getattr(request, "secure_url_original_path", request.path),
             getattr(request, "request_id", "-"),
         )
         message = "An unexpected server error occurred."

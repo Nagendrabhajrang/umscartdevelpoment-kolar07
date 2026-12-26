@@ -13,6 +13,8 @@
  * and the dashboard must not try to tell them apart.
  */
 
+import { secureFetch } from "../routing/secureUrlClient";
+
 const AUTH_BASE = "/api";
 
 /* Display-only cache of the signed-in administrator. Never a credential. */
@@ -127,7 +129,7 @@ export function ensureCsrf() {
   if (getCookie(CSRF_COOKIE)) return Promise.resolve();
   if (csrfReady) return csrfReady;
 
-  csrfReady = fetch(`${AUTH_BASE}/auth/csrf/`, {
+  csrfReady = secureFetch(`${AUTH_BASE}/auth/csrf/`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",
@@ -154,7 +156,7 @@ export async function refreshCsrf() {
   } catch {
     /* storage blocked - nothing to drop */
   }
-  await fetch(`${AUTH_BASE}/auth/csrf/`, {
+  await secureFetch(`${AUTH_BASE}/auth/csrf/`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",
@@ -221,7 +223,7 @@ async function request(path, { method = "POST", body } = {}) {
 
   let response;
   try {
-    response = await fetch(`${AUTH_BASE}${path}`, {
+    response = await secureFetch(`${AUTH_BASE}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

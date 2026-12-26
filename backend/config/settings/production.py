@@ -40,6 +40,12 @@ if len(SECRET_KEY) < 50 or SECRET_KEY.startswith("django-insecure"):
         "DJANGO_SECRET_KEY must be a strong random value (>= 50 characters) "
         "and must not be the development placeholder."
     )
+if ENCRYPTED_URL_ENABLED and not ENCRYPTED_URL_KEY:  # noqa: F405
+    raise ImproperlyConfigured(
+        "ENCRYPTED_URL_KEY is required when ENCRYPTED_URL_ENABLED is true. "
+        "Provide a base64url-encoded 32-byte random key through the VPS "
+        "environment; never commit or print it."
+    )
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", env_list("ALLOWED_HOSTS", []))
 if not ALLOWED_HOSTS:

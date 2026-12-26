@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Menu, ExternalLink, Bell, RefreshCw, Search, LogOut, ChevronDown, KeyRound } from "lucide-react";
 import { useStore } from "../../context/StoreContext";
 import { useAdminAuth } from "../../context/AdminAuthContext";
+import { encryptedApiUrl } from "../../routing/secureUrlClient";
 
 /**
  * Top bar: mobile menu toggle, data refresh, API docs and the signed-in
@@ -14,7 +15,23 @@ export default function NavBar({ onMenuClick }) {
   const navigate = useNavigate();
   const [spinning, setSpinning] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [docsUrl, setDocsUrl] = useState(null);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    encryptedApiUrl("/api/docs/")
+      .then((url) => {
+        if (active) setDocsUrl(url || "/api/docs/");
+      })
+      .catch(() => {
+        // Keep the control link disabled rather than exposing a plaintext URL
+        // when the secure configuration cannot be verified.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Close the menu on an outside click or Escape - a sticky dropdown that only
   // closes on a second tap feels broken.
@@ -74,7 +91,9 @@ export default function NavBar({ onMenuClick }) {
           <Bell className="h-4 w-4" aria-hidden="true" />
         </Link>
 
-        <a href="/api/docs/" target="_blank" rel="noreferrer"
+        <a href={docsUrl || undefined} target="_blank" rel="noreferrer"
+          aria-disabled={!docsUrl}
+          onClick={(event) => { if (!docsUrl) event.preventDefault(); }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">API docs</span>

@@ -34,6 +34,22 @@ server {
         add_header X-Content-Type-Options nosniff always;
     }
 
+    # Opaque URL gateway, encrypted SPA shells and their app-scoped assets must
+    # reach Django. The static / fallback below is only for legacy SPA routes;
+    # it must never answer a secure token with the customer index.
+    location ^~ /_secure {
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    location ^~ /_pages {
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    location ^~ /__secure_assets {
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+
     # Apply a stricter per-IP budget to login, OTP and password reset endpoints.
     location ~ ^/api/(customer/(send-otp|resend-otp|verify-otp)/|admin/(login|verify-mfa|resend-mfa-otp|forgot-password|verify-reset-otp|reset-password)/) {
         limit_req zone=ums_auth_single burst=10 nodelay;
@@ -46,6 +62,12 @@ server {
         proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
     }
     location = /health/ {
+        include /etc/nginx/snippets/usm-proxy.conf;
+        proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
+    }
+    # The root worker remains available in legacy mode and uses the secure
+    # app-scoped static view when encrypted pages are enabled.
+    location = /sw.js {
         include /etc/nginx/snippets/usm-proxy.conf;
         proxy_pass http://unix:/run/gunicorn/ums_mart.sock;
     }

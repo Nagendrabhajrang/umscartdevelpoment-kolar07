@@ -7,7 +7,7 @@ import "./styles/storefront-refresh.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <ErrorBoundary>
+    <ErrorBoundary app="customer">
       <App />
     </ErrorBoundary>
   </React.StrictMode>,

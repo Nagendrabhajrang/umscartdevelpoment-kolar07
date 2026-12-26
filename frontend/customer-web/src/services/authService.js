@@ -27,6 +27,8 @@
  * planted by `/api/auth/csrf/` on boot.
  */
 
+import { secureFetch } from "../routing/secureUrlClient";
+
 const AUTH_BASE = "/api";
 
 /* Display-only cache of who is signed in. Never a credential. */
@@ -153,7 +155,7 @@ export function ensureCsrf() {
   if (getCookie(CSRF_COOKIE)) return Promise.resolve();
   if (csrfReady) return csrfReady;
 
-  csrfReady = fetch(`${AUTH_BASE}/auth/csrf/`, {
+  csrfReady = secureFetch(`${AUTH_BASE}/auth/csrf/`, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
@@ -183,7 +185,7 @@ export async function refreshCsrf() {
   } catch {
     /* storage blocked - nothing to drop */
   }
-  await fetch(`${AUTH_BASE}/auth/csrf/`, {
+  await secureFetch(`${AUTH_BASE}/auth/csrf/`, {
     method: "GET",
     credentials: "include",
     cache: "no-store",
@@ -264,7 +266,7 @@ async function request(
 
   let response;
   try {
-    response = await fetch(`${AUTH_BASE}${path}`, {
+    response = await secureFetch(`${AUTH_BASE}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

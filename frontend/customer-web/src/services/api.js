@@ -24,6 +24,7 @@ import {
   refreshCsrf,
 } from "./authService";
 import { getGuestKey } from "./guestCart";
+import { encryptedApiUrl } from "../routing/secureUrlClient";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 const CUSTOMER_ID = import.meta.env.VITE_DEFAULT_CUSTOMER_ID || "1";
@@ -110,6 +111,27 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+/* Encrypt complete API paths and query strings when the backend enables the
+ * secure gateway. The original method, body, headers and credentials remain
+ * unchanged; only the transport URL is replaced with an opaque token. */
+api.interceptors.request.use(async (config) => {
+  let fullUrl;
+  try {
+    fullUrl = api.getUri(config);
+  } catch {
+    // Never fall back to a plaintext request when URL resolution fails.
+    throw new Error("Could not resolve the API request URL.");
+  }
+  const secure = await encryptedApiUrl(fullUrl);
+  if (!secure) return config;
+  const target = new URL(secure, new URL(fullUrl, window.location.origin).origin);
+  config.secureLogicalUrl = fullUrl;
+  config.baseURL = target.origin;
+  config.url = `${target.pathname}${target.search}`;
+  config.params = undefined;
+  return config;
+});
+
 /* ------------------------------------------------------------------ */
 /* Response: unwrap + normalise errors                                 */
 /* ------------------------------------------------------------------ */
@@ -186,7 +208,7 @@ api.interceptors.response.use(
     const status = error?.response?.status;
     const normalised = normaliseError(error);
     const config = error?.config;
-    const url = config?.url;
+    const url = config?.secureLogicalUrl || config?.url;
 
     /*
      * Self-heal a stale CSRF token.

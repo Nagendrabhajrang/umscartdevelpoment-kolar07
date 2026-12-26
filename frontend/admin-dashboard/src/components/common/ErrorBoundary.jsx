@@ -1,5 +1,7 @@
 import { Component } from "react";
 
+import { secureHomeUrl } from "../../routing/secureUrlClient";
+
 /**
  * Catches any render-time exception and shows it instead of a blank screen.
  *
@@ -34,14 +36,20 @@ export default class ErrorBoundary extends Component {
     window.location.reload();
   };
 
-  handleReset = () => {
+  handleReset = async () => {
     try {
       window.localStorage.clear();
       window.sessionStorage.clear();
     } catch {
       /* storage unavailable — reload anyway */
     }
-    window.location.href = "/";
+    try {
+      const home = await secureHomeUrl(this.props.app, this.props.basename);
+      window.location.assign(home);
+    } catch {
+      // Stay on the current opaque URL rather than exposing a logical route.
+      window.location.reload();
+    }
   };
 
   render() {

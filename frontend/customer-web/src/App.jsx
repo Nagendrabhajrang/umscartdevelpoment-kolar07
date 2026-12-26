@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 
 import { NotificationProvider } from "./context/NotificationContext";
 import { AuthProvider } from "./context/AuthContext";
@@ -11,6 +11,7 @@ import ToastContainer from "./components/common/ToastContainer";
 import Spinner from "./components/common/Spinner";
 import RequireAuth from "./components/common/RequireAuth";
 import MainLayout from "./layouts/MainLayout";
+import SecureRouter from "./routing/SecureRouter";
 
 // Route-level code splitting, same as the admin dashboard.
 const HomePage = lazy(() => import("./pages/Home/HomePage"));
@@ -63,7 +64,7 @@ export default function App() {
     <NotificationProvider>
       <AuthProvider>
         <StoreProvider>
-          <BrowserRouter>
+          <SecureRouter app="customer">
             <CustomerProvider>
               <CartProvider>
                 <WishlistProvider>
@@ -143,7 +144,7 @@ export default function App() {
                 </WishlistProvider>
               </CartProvider>
             </CustomerProvider>
-          </BrowserRouter>
+          </SecureRouter>
         </StoreProvider>
       </AuthProvider>
     </NotificationProvider>

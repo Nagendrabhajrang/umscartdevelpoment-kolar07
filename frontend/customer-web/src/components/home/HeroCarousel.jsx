@@ -39,8 +39,40 @@ function bannerLink(banner) {
   return banner.link_url || FALLBACK.link;
 }
 
+const EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
+
 function isExternalUrl(href) {
-  return /^https?:\/\//i.test(href || "");
+  if (!href) return false;
+  try {
+    const parsed = new URL(href, window.location.origin);
+    if (!EXTERNAL_PROTOCOLS.has(parsed.protocol)) return false;
+    return (
+      parsed.protocol === "mailto:" ||
+      parsed.protocol === "tel:" ||
+      parsed.origin !== window.location.origin
+    );
+  } catch {
+    return false;
+  }
+}
+
+function internalUrl(href) {
+  if (typeof href !== "string" || !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) {
+    return href;
+  }
+  try {
+    const parsed = new URL(href, window.location.origin);
+    if (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.origin === window.location.origin
+    ) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    if (EXTERNAL_PROTOCOLS.has(parsed.protocol)) return href;
+  } catch {
+    // Fall through to a safe fragment for malformed destinations.
+  }
+  return "#";
 }
 
 export default function HeroCarousel({ banners = [], loading = false, intervalMs = 5000 }) {
@@ -206,7 +238,7 @@ export default function HeroCarousel({ banners = [], loading = false, intervalMs
                       </a>
                     ) : (
                       <Link
-                        to={href}
+                        to={internalUrl(href)}
                         onClick={() => banner?.id && bannerService.registerClick(banner.id)}
                         className="mt-4 inline-flex h-10 items-center rounded-xl bg-white px-4 text-xs font-bold text-brand-800 shadow-sm transition hover:bg-brand-50 sm:h-11 sm:px-5 sm:text-sm"
                         tabIndex={active ? 0 : -1}

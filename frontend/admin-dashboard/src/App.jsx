@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import { AdminAuthProvider } from "./context/AdminAuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
@@ -8,6 +8,7 @@ import ToastContainer from "./components/common/ToastContainer";
 import Spinner from "./components/common/Spinner";
 import AdminLayout from "./layouts/AdminLayout";
 import AdminRoute from "./components/common/AdminRoute";
+import SecureRouter from "./routing/SecureRouter";
 
 // Route-level code splitting: the dashboard shell loads first.
 const DashboardPage = lazy(() => import("./pages/Dashboard/DashboardPage"));
@@ -46,7 +47,7 @@ export default function App() {
       <NotificationProvider>
         <AdminAuthProvider>
           <StoreProvider>
-            <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <SecureRouter app="admin" basename={import.meta.env.BASE_URL}>
               <ToastContainer />
               <Suspense fallback={<Fallback />}>
                 <Routes>
@@ -74,7 +75,7 @@ export default function App() {
                   </Route>
                 </Routes>
               </Suspense>
-            </BrowserRouter>
+            </SecureRouter>
           </StoreProvider>
         </AdminAuthProvider>
       </NotificationProvider>

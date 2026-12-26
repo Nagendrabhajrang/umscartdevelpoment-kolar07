@@ -20,6 +20,7 @@ import {
   getSessionToken,
   refreshCsrf,
 } from "./adminAuthService";
+import { encryptedApiUrl } from "../routing/secureUrlClient";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 const CUSTOMER_ID = "1"; // admin build acts as customer 1 for identity-scoped reads
@@ -92,6 +93,26 @@ api.interceptors.request.use(async (config) => {
   if (config.data instanceof FormData) {
     delete config.headers["Content-Type"];
   }
+  return config;
+});
+
+/* Encrypt complete API paths and query strings when the backend enables the
+ * secure gateway, preserving the original request body and credentials. */
+api.interceptors.request.use(async (config) => {
+  let fullUrl;
+  try {
+    fullUrl = api.getUri(config);
+  } catch {
+    // Never fall back to a plaintext request when URL resolution fails.
+    throw new Error("Could not resolve the API request URL.");
+  }
+  const secure = await encryptedApiUrl(fullUrl);
+  if (!secure) return config;
+  const target = new URL(secure, new URL(fullUrl, window.location.origin).origin);
+  config.secureLogicalUrl = fullUrl;
+  config.baseURL = target.origin;
+  config.url = `${target.pathname}${target.search}`;
+  config.params = undefined;
   return config;
 });
 

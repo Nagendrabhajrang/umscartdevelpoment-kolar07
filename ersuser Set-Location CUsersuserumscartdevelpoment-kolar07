@@ -1,0 +1,23 @@
+warning: in the working copy of 'backend/apps/cart/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/apps/catalog/models.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/apps/catalog/serializers.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/apps/catalog/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/admin-dashboard/src/components/forms/ProductForm.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/admin-dashboard/src/components/forms/VariantManager.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/admin-dashboard/src/services/catalogService.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/admin-dashboard/src/validations/index.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/customer-web/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/customer-web/src/main.jsx', LF will be replaced by CRLF the next time Git touches it
+backend/apps/cart/services.py
+backend/apps/catalog/models.py
+backend/apps/catalog/serializers.py
+backend/apps/catalog/services.py
+frontend/admin-dashboard/src/components/forms/ProductForm.jsx
+frontend/admin-dashboard/src/components/forms/VariantManager.jsx
+frontend/admin-dashboard/src/services/catalogService.js
+frontend/admin-dashboard/src/validations/index.js
+frontend/customer-web/index.html
+frontend/customer-web/src/main.jsx
+frontend/customer-web/src/pages/Home/HomePage.jsx
+frontend/customer-web/src/pages/Home/home-categories.css
+frontend/customer-web/src/pages/ProductDetails/ProductDetailsPage.jsx

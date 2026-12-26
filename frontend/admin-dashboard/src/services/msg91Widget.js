@@ -8,6 +8,8 @@
  * Widget ID: "366c63683665373437363832"
  */
 
+import { secureFetch } from "../routing/secureUrlClient";
+
 const DEFAULT_WIDGET_ID =
   import.meta.env.VITE_MSG91_WIDGET_ID || "366c63683665373437363832";
 const DEFAULT_TOKEN_AUTH =
@@ -36,7 +38,7 @@ export async function fetchOtpWidgetConfig() {
   if (cachedConfig) return cachedConfig;
   if (configPromise) return configPromise;
 
-  configPromise = fetch("/api/auth/otp-widget/config/", {
+  configPromise = secureFetch("/api/auth/otp-widget/config/", {
     method: "GET",
     credentials: "include",
     cache: "no-store",

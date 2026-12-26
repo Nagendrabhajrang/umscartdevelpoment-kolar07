@@ -39,6 +39,8 @@ VITE_ADMIN_BASE_PATH=/console/ npm run build
 
 Do not run `seed_data` against real data or overwrite existing uploads. Provision the initial admin with the project's `create_admin` command only after reading its `--help`; ensure real MFA delivery works. `check --deploy` warnings must be reviewed; a successful check is not an authorization audit.
 
+The encrypted-URL feature is off by default. If it is enabled for staging, supply `ENCRYPTED_URL_ENABLED=True` and a private base64url-encoded 32-byte `ENCRYPTED_URL_KEY` through the protected environment; never paste the key into chat or Git. The single-domain Nginx template proxies `/_secure`, `/_pages`, `/__secure_assets` and the root `/sw.js` to Django so those requests cannot fall through to the static customer SPA fallback; the worker remains available in legacy mode. The example uses the default prefixes: if you override `ENCRYPTED_URL_PREFIX` or `ENCRYPTED_PAGE_PREFIX`, update the corresponding Nginx locations as well. Secure asset delivery deliberately does not expose JavaScript source maps.
+
 ## 3. Service, Nginx and TLS (VPS administrator)
 
 - Install `deployment/scripts/ums-mart.service` after reviewing the user, paths and permissions. The service expects `/home/ums_mart/venv`, `backend/.env`, writable `backend/media` and `backend/logs`, and creates `/run/gunicorn/ums_mart.sock`. Test with `systemctl status ums-mart` and `journalctl -u ums-mart`. Never bind Gunicorn publicly.

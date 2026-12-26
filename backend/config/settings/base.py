@@ -78,6 +78,23 @@ SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = []
 
+# Optional authenticated encryption for opaque URL gateways. The key is a
+# base64url-encoded 32-byte random value supplied by the deployment environment;
+# it is never stored in frontend code or committed to the repository.
+ENCRYPTED_URL_ENABLED = env_bool("ENCRYPTED_URL_ENABLED", False)
+ENCRYPTED_URL_KEY = env("ENCRYPTED_URL_KEY", "")
+ENCRYPTED_URL_PREFIX = env("ENCRYPTED_URL_PREFIX", "/_secure/")
+ENCRYPTED_PAGE_PREFIX = env("ENCRYPTED_PAGE_PREFIX", "/_pages/")
+CUSTOMER_WEB_DIST = Path(
+    env("CUSTOMER_WEB_DIST", str(REPO_ROOT / "frontend/customer-web/dist"))
+)
+ADMIN_DASHBOARD_DIST = Path(
+    env("ADMIN_DASHBOARD_DIST", str(REPO_ROOT / "frontend/admin-dashboard/dist"))
+)
+MOBILE_WEB_DIST = Path(
+    env("MOBILE_WEB_DIST", str(REPO_ROOT / "mobile/ums_mart_customer/build/web"))
+)
+
 # ---------------------------------------------------------------------------
 # Applications
 # ---------------------------------------------------------------------------
@@ -125,6 +142,9 @@ AUTH_USER_MODEL = "accounts.User"
 # Middleware
 # ---------------------------------------------------------------------------
 MIDDLEWARE = [
+    # Restore an authenticated token before URL resolution and the other
+    # request middleware. Legacy paths pass through unchanged while disabled.
+    "common.encrypted_url_middleware.EncryptedURLMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",

@@ -30,6 +30,10 @@ psycopg-binary==3.2.13
 # --- Configuration -----------------------------------------------------------
 python-dotenv==1.2.4
 
+# Authenticated encryption for optional opaque URL gateways. The key is supplied
+# through the deployment environment and is never committed to the repository.
+cryptography==46.0.7
+
 # --- Outbound HTTP (email + SMS delivery) ------------------------------------
 # Used directly by apps/notifications/services/{email_service,sms_service}.py to
 # POST to the mail relay and GET the SMS gateway. It was missing from this file
